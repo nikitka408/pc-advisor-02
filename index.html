@@ -1,0 +1,2291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PC Advisor</title>
+<meta name="claude:search" content="PC Advisor works like a three-slide presentation for desktop PC repair. A title slide with a Begin button leads to one slide where you type your parts (cpu, gpu, ram, ssd, psu, cooler, board, case with their specs) and pick up to five hardware problems. The last slide shows your PC as a 3D model, with the parts to replace in red and the fine parts in green, and lists which parts to replace, upgrade or add. Lavender and white theme.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap">
+<style>
+/* VOICE everyday: a calm PC helper for students and gamers
+   IDEA two assistants at a repair bench: one points at parts on a 3D PC, one writes the diagnosis card
+   PICTURE a 3D PC with RGB fans alone on a soft shadow in a grey studio; it can be taken apart into labelled parts
+   COLOUR dark grey ground, warm white ink, gold accent, part colours, green, amber and red for severity
+   TYPE Chakra Petch (like chip markings) + Inter; JetBrains Mono for small labels
+   LAYOUT Main: title and line; Model: 3D left, chat right; Answer: chat left, card right; phone: everything stacks */
+:root{color-scheme:dark;
+--bg:#2b2e32;--deep:#232629;--ink:#f3efe3;--mute:#c5c9cd;
+--gold:#ffc861;--chip:#121517;--chip2:#1b2024;--chipline:#2d363b;--cmute:#a9b4ad;
+--ok:#4ef08a;--warn:#ffc23d;--bad:#ff5a6a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Inter",system-ui,sans-serif;overflow-x:clip}
+p{margin:0}
+h1,h2,h3,h4{font-family:"Chakra Petch","Inter",sans-serif;letter-spacing:-.01em;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.in{max-width:1280px;margin:0 auto;padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.panel{background:var(--chip);border:1px solid var(--chipline);border-radius:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid transparent;white-space:nowrap}
+.btn.gold{background:var(--gold);color:var(--chip)}
+.btn.gold:hover{background:#ffd88d}
+.btn.line{border-color:var(--chipline);background:var(--chip2);color:var(--ink)}
+.btn.line:hover{border-color:var(--gold)}
+
+/* the presentation: one slide at a time, a progress bar on top */
+html,body{height:100%}
+body{overflow:hidden}
+.top{position:fixed;inset:0 0 auto;z-index:20;background:rgba(35,38,41,.92);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.08)}
+.top .in{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:58px}
+.logo{display:inline-flex;align-items:center;gap:10px;color:var(--ink);font:700 19px "Chakra Petch",sans-serif}
+.logo svg{width:30px;height:30px}
+.steps{list-style:none;margin:0;padding:0;display:flex;gap:4px}
+.steps button{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border:0;border-radius:9px;background:none;color:var(--cmute);font-weight:500;font-size:14px}
+.steps button b{width:24px;height:24px;display:grid;place-items:center;border-radius:7px;border:1px solid var(--chipline);font:600 13px "Chakra Petch",sans-serif}
+.steps button:disabled{cursor:default;opacity:.45}
+.steps button:not(:disabled):hover{color:var(--ink);background:rgba(255,255,255,.07)}
+.steps button[aria-current=step]{color:var(--ink)}
+.steps button[aria-current=step] b{background:var(--gold);border-color:var(--gold);color:var(--chip)}
+.steps button.done b{border-color:var(--gold);color:var(--gold)}
+.deck{position:fixed;inset:0;overflow:hidden}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:84px 0 96px;transition:opacity .55s ease,transform .7s cubic-bezier(.2,.8,.2,1),filter .7s ease}
+.slide.is-out-left{opacity:0;transform:translateX(-6%) scale(.97);filter:blur(4px);pointer-events:none}
+.slide.is-in-right{opacity:0;transform:translateX(6%) scale(.97);filter:blur(4px)}
+.slide.is-out-right{opacity:0;transform:translateX(6%) scale(.97);filter:blur(4px);pointer-events:none}
+.slide.is-in-left{opacity:0;transform:translateX(-6%) scale(.97);filter:blur(4px)}
+/* the start slide zooms away into the 3D build */
+.s-start{display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse 55% 60% at 50% 45%,rgba(255,200,97,.13),transparent 65%),radial-gradient(ellipse 70% 60% at 50% 110%,#17181b,var(--bg) 70%)}
+.s-start.is-out-left{transform:scale(1.18);filter:blur(10px)}
+.startbox{text-align:center;display:flex;flex-direction:column;align-items:center;max-width:760px}
+.kicker{font:500 13px "JetBrains Mono",monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
+.s-start h1{margin-top:14px;font-size:clamp(56px,11vw,128px);line-height:.92;font-weight:700}
+.lede{margin-top:18px;font-size:clamp(17px,2vw,21px);color:var(--mute);max-width:46ch}
+.btn.big{margin-top:34px;min-height:58px;padding:0 34px;font-size:19px;border-radius:14px;gap:10px;box-shadow:0 12px 40px -10px rgba(255,200,97,.6)}
+.btn.big span{transition:transform .2s}
+.btn.big:hover span{transform:translateX(4px)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.navbar{position:fixed;inset:auto 0 0;z-index:10;background:rgba(35,38,41,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid rgba(255,255,255,.08)}
+.navbar .in{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:72px}
+.navnote{flex:1;text-align:center;color:var(--cmute);font-size:14px}
+.slide:not(.is-on) .navbar{display:none}
+
+.sh2{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
+.sh2 .num{font:500 13px "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
+.sh2 h2{font-size:clamp(30px,4vw,46px);line-height:1}
+.grid2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:stretch}
+.grid2.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+
+/* the instructions above each assistant */
+.howto{padding:16px 18px;margin-bottom:18px;display:flex;flex-direction:column;gap:12px}
+.howto p{color:var(--mute);font-size:15px;line-height:1.55}
+.howto p b{color:var(--ink)}
+.howto code{font:500 13.5px "JetBrains Mono",monospace;color:var(--gold);background:#0a0c0d;border:1px solid var(--chipline);border-radius:6px;padding:1px 7px}
+.fmt{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.fmt li{flex:1 1 auto;display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:10px;background:var(--chip2);border:1px solid var(--chipline);font-size:14px;color:var(--ink);white-space:nowrap}
+.fmt li code{flex:none;min-width:58px;text-align:center}
+.fmt i{font-style:normal;color:var(--cmute)}
+.howto .eg code,.howto .known{overflow-wrap:anywhere}
+/* the short version inside the part finder */
+.howto.mini{margin:0;padding:12px 16px;gap:8px;border-bottom:1px solid var(--chipline)}
+.howto.mini p{font-size:13.5px;line-height:1.45}
+.howto.mini .fmt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.howto.mini .fmt li{padding:5px 7px;gap:6px;font-size:12.5px;border-radius:8px;overflow:hidden;text-overflow:ellipsis}
+.howto.mini .fmt li code{min-width:0;padding:0 5px;font-size:12px}
+.howto.mini .eg{font-size:12.5px;color:var(--cmute)}
+/* the build slide fits the screen: the chat scrolls inside, the 3D fills the rest */
+.slide .grid2:not(.ans){height:clamp(460px,calc(100svh - 270px),780px)}
+.slide .grid2:not(.ans) .viewer{height:100%}
+.slide .grid2:not(.ans) .stagehold{flex:1;min-height:0}
+.slide .grid2:not(.ans) .stage{height:100%}
+.slide .chat{min-height:0;max-height:none;height:100%}
+.slide .msgs{min-height:0}
+.howto .known{font-size:14px}
+
+/* the 3D viewer */
+.viewer{display:flex;flex-direction:column;overflow:hidden}
+.stage{position:relative;height:clamp(440px,62vh,620px);overflow:hidden;background:radial-gradient(ellipse 60% 62% at 50% 52%,#3e4247 0,#2a2d31 58%,#1d1f22 100%)}
+/* the one button on the 3D model, and the labels shown while it is taken apart */
+.xbtn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 11px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(18,21,23,.82);color:var(--ink);font-weight:600;font-size:14px}
+.xbtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.xbtn:hover{border-color:var(--gold)}
+.xbtn[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--chip)}
+.xlabels{position:absolute;inset:0;z-index:2;pointer-events:none;transition:opacity .15s}
+.xl{position:absolute;left:0;top:0;padding:4px 10px;border-radius:999px;background:rgba(14,16,18,.86);border:1px solid rgba(255,255,255,.18);font:500 12.5px "Inter",sans-serif;color:var(--ink);white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.xl b{color:var(--gold);font-weight:600;margin-right:5px}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;outline:0}
+#gl:active{cursor:grabbing}
+.v3msg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--cmute);font-size:14px}
+.tip{position:absolute;z-index:6;max-width:240px;padding:8px 10px;border-radius:8px;background:rgba(12,15,16,.9);border:1px solid var(--gold);font-size:13px;line-height:1.35;pointer-events:none}
+.tip b{display:block;color:var(--gold);font-size:12px}
+.vbar{position:absolute;top:12px;right:12px;z-index:3;display:flex;gap:6px}
+.ib{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(18,21,23,.75);color:var(--mute)}
+.ib svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib:hover{color:var(--ink);border-color:var(--gold)}
+.ib[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+.parts{display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px 14px;border-top:1px solid var(--chipline)}
+.pc{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 11px;border-radius:999px;border:1px solid var(--chipline);background:var(--chip2);font-size:13px;color:var(--ink)}
+.pc svg{width:15px;height:15px;color:var(--c)}
+.pc:hover{border-color:var(--gold)}
+.pc span b{font-weight:600;color:var(--cmute);margin-right:2px}
+.pc.empty{border-style:dashed;color:var(--cmute);cursor:default;white-space:normal}
+.pc.reset{color:var(--cmute)}
+
+/* chats */
+.chat{display:flex;flex-direction:column;min-height:540px;max-height:720px}
+.chead{display:flex;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--chipline)}
+.av{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--gold);color:var(--chip);font:700 19px "Chakra Petch",sans-serif}
+.chead b{display:block;font:600 17px "Chakra Petch",sans-serif}
+.chead div>span{display:block;color:var(--cmute);font-size:13px}
+.msgs{flex:1;min-height:220px;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
+.msg{max-width:90%;padding:10px 14px;border-radius:14px;font-size:15px;line-height:1.5;animation:min .2s ease both}
+.msg.bot{align-self:flex-start;background:var(--chip2);border:1px solid var(--chipline);border-bottom-left-radius:4px}
+.msg.me{align-self:flex-end;background:#3a2f17;border:1px solid rgba(255,200,97,.35);border-bottom-right-radius:4px}
+.msg b{color:var(--gold);font-weight:600}
+.msg .wn{display:block;margin-top:6px;color:var(--warn);font-size:14px}
+.msg.typing{display:flex;gap:5px;padding:14px}
+.msg.typing i{width:7px;height:7px;border-radius:50%;background:var(--cmute);animation:dot 1s infinite}
+.msg.typing i:nth-child(2){animation-delay:.15s}
+.msg.typing i:nth-child(3){animation-delay:.3s}
+@keyframes dot{50%{opacity:.25;transform:translateY(-3px)}}
+@keyframes min{from{opacity:0;transform:translateY(6px)}}
+.sugs{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px}
+.sug{min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--chipline);background:none;color:var(--mute);font-size:13px}
+.sug:hover{border-color:var(--gold);color:var(--gold)}
+.cform{display:flex;gap:8px;padding:12px 16px 16px;border-top:1px solid var(--chipline)}
+.cform input{flex:1;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--chipline);background:#0a0c0d;color:var(--ink);font:16px "Inter",sans-serif}
+.cform input:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,200,97,.2)}
+.send{flex:none;width:48px;min-height:48px;border:0;border-radius:12px;background:var(--gold);color:var(--chip);font-weight:700;font-size:19px}
+.send:hover{background:#ffd88d}
+
+/* the problem picker */
+.picker{display:flex;flex-direction:column}
+.pgroups{padding:14px 16px 18px;display:flex;flex-direction:column;gap:16px}
+.pgroup h4{margin:0 0 8px;font:500 12.5px "JetBrains Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--cmute)}
+.opts{display:flex;flex-wrap:wrap;gap:7px}
+.opt{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--chipline);background:var(--chip2);color:var(--ink);font-size:14.5px;text-align:left}
+.opt:hover{border-color:var(--gold)}
+.opt[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--chip);font-weight:600}
+
+.pcount{padding:14px 16px 0;color:var(--cmute);font-size:14px}
+.pcount b{color:var(--gold);font:700 18px "Chakra Petch",sans-serif}
+.opt[aria-disabled=true]{opacity:.38;cursor:not-allowed}
+.opt[aria-disabled=true]:hover{border-color:var(--chipline)}
+
+/* the last slide: what to replace, upgrade or add */
+.stagehold{display:flex;flex-direction:column}
+.grid2.ans{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start}
+.grid2.ans .viewer{position:sticky;top:0}
+.grid2.ans .stage{height:clamp(340px,58vh,580px)}
+.result{display:flex;flex-direction:column;gap:12px}
+.rsum{padding:16px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.rsum h3{flex:1 1 100%;font-size:clamp(22px,2.4vw,28px);line-height:1.15}
+.rsum p{color:var(--mute);font-size:14.5px}
+.buy{padding:14px 16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:start}
+.buy .verb{grid-row:span 2;align-self:start;padding:4px 10px;border-radius:999px;font:600 12.5px "Inter",sans-serif;text-transform:uppercase;letter-spacing:.04em}
+.verb.replace{background:#3b151a;color:#ffb3bb}
+.verb.upgrade{background:#3a2a10;color:var(--warn)}
+.verb.add{background:#0c2a1c;color:var(--ok)}
+.buy h4{font:600 17px "Chakra Petch",sans-serif}
+.buy .swap{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14.5px}
+.buy .now{color:var(--cmute);text-decoration:line-through;text-decoration-color:rgba(255,90,106,.6)}
+.buy .to{color:var(--ink);font-weight:600}
+.buy .why{grid-column:1 / -1;color:var(--mute);font-size:14.5px;line-height:1.55}
+.buy .why b{color:var(--ink)}
+.buy .fixes{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.buy .fixes span{padding:3px 9px;border-radius:999px;background:var(--chip2);border:1px solid var(--chipline);font-size:12.5px;color:var(--mute)}
+.buy .fixes button{margin-left:auto;min-height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--gold);background:none;color:var(--gold);font-weight:600;font-size:13.5px}
+.buy .fixes button:hover{background:rgba(255,200,97,.12)}
+.buy.on{border-color:var(--gold)}
+.checks{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.checks h4{font:600 15px "Inter",sans-serif;color:var(--mute)}
+.checks li{font-size:14.5px;color:var(--mute);line-height:1.55}
+.checks li b{color:var(--ink)}
+.checks ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px}
+.rtrace{padding:12px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;font-size:13px;color:var(--cmute)}
+.rtrace b{display:block;color:var(--gold);font:600 14px "Chakra Petch",sans-serif}
+
+/* the answer card */
+.acard{padding:clamp(20px,3vw,30px);display:flex;flex-direction:column;gap:16px}
+.aempty{margin:auto;text-align:center;color:var(--cmute);max-width:34ch;display:flex;flex-direction:column;gap:10px;align-items:center}
+.aempty svg{width:46px;height:46px;fill:none;stroke:var(--chipline);stroke-width:1.5}
+.ahead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.sev{padding:5px 12px;border-radius:999px;font-weight:600;font-size:13px}
+.sev.low{background:#0c2a1c;color:var(--ok)}
+.sev.medium{background:#3a2a10;color:var(--warn)}
+.sev.high{background:#3b151a;color:#ffb3bb}
+.from{color:var(--cmute);font-size:13px}
+.acard h3{font-size:clamp(28px,3vw,38px);line-height:1.1}
+.ans{font-size:17.5px;line-height:1.6;color:#e7e9e4}
+.cul{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 14px;border-radius:12px;background:#0a0c0d;border:1px solid var(--chipline)}
+.cul span{color:var(--cmute);font-size:13px}
+.cul b{flex:1 1 170px;font-weight:600}
+.cul button{min-height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--gold);background:none;color:var(--gold);font-weight:600;font-size:14px}
+.cul button:hover{background:rgba(255,200,97,.12)}
+.yours h4{margin:0 0 8px;font:600 14px "Inter",sans-serif;color:var(--mute)}
+.yours ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.yours li{display:flex;gap:8px;align-items:baseline;font-size:14.5px;line-height:1.4}
+.yours .tg{flex:none;padding:2px 8px;border-radius:999px;background:#3b151a;color:#ffb3bb;font-size:12px;font-weight:600}
+.yours p{color:var(--cmute);font-size:14.5px}
+.trace{list-style:none;margin:auto 0 0;padding:14px 0 0;border-top:1px solid var(--chipline);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;font-size:13px;color:var(--cmute);line-height:1.4}
+.trace b{display:block;color:var(--gold);font:600 14px "Chakra Petch",sans-serif}
+.trace span{overflow-wrap:anywhere}
+
+footer{background:var(--chip);color:var(--cmute);font-size:14px}
+footer .in{display:flex;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;padding-block:26px}
+footer b{color:var(--ink);font-family:"Chakra Petch",sans-serif;font-size:17px}
+footer p{max-width:70ch}
+footer nav{display:flex;gap:16px}
+footer a{color:var(--mute)}
+
+@media(max-width:900px){
+  .grid2,.grid2.even,.grid2.ans{grid-template-columns:minmax(0,1fr)}
+  .grid2.ans .viewer{position:static}
+  .stage,.grid2.ans .stage{height:400px}
+  .slide .grid2:not(.ans){height:auto}
+  .slide .grid2:not(.ans) .stage{height:400px}
+  .slide .chat{height:auto;min-height:460px;max-height:620px}
+  .chat{min-height:460px}
+  .steps span{display:none}
+}
+@media(max-width:600px){
+  .logo{font-size:0;gap:0}
+  .navbar .in{min-height:64px}
+  .navbar .btn{min-height:44px;padding:0 14px;font-size:15px}
+  .navnote{display:none}
+  .stage,.grid2.ans .stage{height:340px}
+  .rtrace{grid-template-columns:minmax(0,1fr)}
+  .parts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .pc{flex:none}
+  .trace{grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* ===== light theme from the Figma file "PC Advisor — screens": lavender, white panels, Merriweather, no top bar ===== */
+:root{color-scheme:light;
+--bg:#f4eefc;--deep:#ffffff;--ink:#251a39;--mute:#493e59;--cmute:#534765;
+--gold:#613997;--chip:#ffffff;--chip2:#f4eefb;--chipline:#d7cae9;
+--fill:#c9a9f3;--fillink:#261441;--badge:#e1ccfa;--strong:#7853b0;
+--ok:#2f7d55;--warn:#613997;--bad:#a1304a}
+*{font-family:"Merriweather",Georgia,serif!important}
+body{font-size:15px}
+.top{display:none!important}
+.slide{padding-top:48px}
+.btn{border-radius:12px}
+.btn.gold{background:var(--fill);color:var(--fillink)}
+.btn.gold:hover{background:#bb95f0}
+.btn.line{background:var(--chip2);border-color:var(--chipline);color:var(--ink)}
+.btn.line:hover{border-color:var(--strong)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline-color:var(--strong)}
+.navbar{background:rgba(255,255,255,.96);border-top:1px solid var(--chipline)}
+/* start: left-aligned hero on white with a soft lavender glow */
+.s-start{display:block;padding:48px 52px;background:radial-gradient(ellipse 34% 36% at 66% 52%,rgba(209,182,251,.42),transparent 70%),#fff}
+.startbox{text-align:left;align-items:flex-start;max-width:600px}
+.kicker{font-size:12px;font-weight:600;letter-spacing:1.35px;color:#613997}
+.s-start h1{margin-top:20px;font-size:clamp(52px,8vw,94px);line-height:1.15;letter-spacing:-2.25px;color:var(--ink)}
+.lede{margin-top:20px;font-size:20px;color:var(--mute);max-width:600px}
+.btn.big{margin-top:20px;min-height:46px;padding:0 22px;font-size:15px;border-radius:12px;box-shadow:none}
+/* slide titles: no step label, big serif title */
+.sh2{margin-bottom:15px}
+.sh2 .num{display:none}
+.sh2 h2{font-size:clamp(30px,4vw,42px);line-height:54px;letter-spacing:-.75px}
+/* 3D stage on a light studio */
+.stage{background:radial-gradient(ellipse 60% 62% at 50% 52%,#ffffff 0,#f7f2fe 58%,#ece2fa 100%)}
+.v3msg{color:var(--cmute)}
+.xbtn{border-color:var(--chipline);background:rgba(244,238,251,.94);color:var(--ink)}
+.xbtn:hover{border-color:var(--strong)}
+.xbtn[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:var(--fillink)}
+.xl{background:#fff;border-color:var(--strong);color:var(--ink);box-shadow:0 6px 18px rgba(80,40,140,.14)}
+.xl b{color:#613997}
+.tip{background:#fff;border-color:var(--strong);color:var(--ink)}
+.tip b{color:#613997}
+.ib{border-color:var(--chipline);background:rgba(244,238,251,.9);color:var(--cmute)}
+.ib:hover,.ib[aria-pressed=true]{border-color:var(--strong);color:var(--ink)}
+.pc svg{color:var(--strong)}
+.pc:hover{border-color:var(--strong)}
+/* part finder */
+.av{background:var(--fill);color:var(--fillink)}
+.howto code{background:none;border:0;padding:0;color:#613997;font-weight:400}
+.howto.mini .fmt li code{padding:0}
+.msg.bot{background:var(--chip2);border-color:var(--chipline)}
+.msg.me{background:#e9dcfb;border-color:var(--fill)}
+.msg b{color:#613997}
+.msg .wn{color:#613997}
+.msg.typing i{background:var(--strong)}
+.cform input{background:var(--chip2);border-color:var(--chipline);color:var(--ink)}
+.cform input::placeholder{color:#625473}
+.cform input:focus{border-color:var(--strong);box-shadow:0 0 0 3px rgba(201,169,243,.35)}
+.send{background:var(--fill);color:var(--fillink)}
+.send:hover{background:#bb95f0}
+/* problem picker */
+.pgroup h4{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--cmute)}
+.opt{color:var(--ink)}
+.opt:hover{border-color:var(--strong)}
+.opt[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:var(--fillink);font-weight:500}
+.pcount b{color:var(--ink)}
+/* answer */
+.rsum h3{font-size:24px}
+.buy.on{border-color:var(--strong)}
+.verb.replace{background:var(--badge);color:#501e86}
+.verb.upgrade{background:var(--badge);color:#613997}
+.verb.add{background:var(--badge);color:#44315e}
+.buy .verb{font-size:11px;font-weight:600;border-radius:6px}
+.buy h4{font-size:16px;font-weight:700}
+.buy .now{text-decoration-color:rgba(97,57,151,.6)}
+.buy .fixes span{background:var(--chip2);border-color:transparent;color:var(--mute)}
+.buy .fixes button{border-color:var(--strong);color:#613997}
+.buy .fixes button:hover{background:rgba(201,169,243,.2)}
+.rtrace{background:none;border:0;padding:0}
+.rtrace>div{background:var(--chip2);border:1px solid var(--chipline);border-radius:10px;padding:12px 14px;color:var(--ink)}
+.rtrace b{color:#613997;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}
+@media(max-width:600px){.s-start{padding:32px 20px}.s-start h1{letter-spacing:-1.5px}}
+.s-start .startbox{position:absolute;left:52px;top:48px;width:min(600px,calc(100% - 72px))}
+@media(max-width:600px){.s-start .startbox{left:20px;top:32px}}
+.grid2.ans{color:var(--ink);font-size:15px;line-height:1.55}
+
+.rsum .key{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0;font-size:14px;color:var(--ink)}
+.rsum .key i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-left:8px}
+.rsum .key i:first-child{margin-left:0}
+.rsum .key .k-bad{background:#ff5a6a}
+.rsum .key .k-ok{background:#3ddc84}
+/* slide 2: the instructions in their own box, then the part finder and the problems side by side */
+.howto.guide{gap:10px}
+.howto.guide .fmt{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.howto.guide .fmt li{padding:6px 10px;font-size:13.5px;overflow:hidden;text-overflow:ellipsis}
+.howto.guide .fmt li code{min-width:0;padding:0}
+.grid2.duo{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.slide .grid2.duo{height:clamp(420px,calc(100svh - 420px),700px)}
+.duo .picker{height:100%;min-height:0;overflow:hidden}
+.duo .pgroups{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+.duo .chead b#pickCount{display:inline;font:inherit;font-weight:700;color:var(--ink)}
+.duo .chat .parts{border-top:1px solid var(--chipline)}
+.navnote{text-align:center}
+@media(max-width:900px){
+  .grid2.duo{grid-template-columns:minmax(0,1fr)}
+  .slide .grid2.duo{height:auto}
+  .duo .msgs{min-height:260px}
+  .duo .picker{height:auto;overflow:visible}
+  .duo .pgroups{overflow:visible}
+}
+@media(max-width:600px){
+  .howto.guide .fmt{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+</style>
+</head>
+<body>
+<header class="top" id="top" hidden><div class="in">
+  <span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="7" y="7" width="18" height="18" rx="3" fill="#121517" stroke="#ffc861" stroke-width="2"/><path d="M11 16h3l2-4 2 8 2-4h1" fill="none" stroke="#ffc861" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 3v4M16 3v4M21 3v4M11 25v4M16 25v4M21 25v4M3 11h4M3 16h4M3 21h4M25 11h4M25 16h4M25 21h4" stroke="#c98a2e" stroke-width="2" stroke-linecap="round"/></svg>PC Advisor</span>
+  <ol class="steps" aria-label="Progress">
+    <li><button type="button" data-go="0"><b>1</b><span>Start</span></button></li>
+    <li><button type="button" data-go="1"><b>2</b><span>Parts and problems</span></button></li>
+    <li><button type="button" data-go="2"><b>3</b><span>Answer</span></button></li>
+  </ol>
+</div></header>
+
+<main class="deck" id="deck">
+
+<section class="slide s-start is-on" data-slide="0" aria-labelledby="mainTitle">
+  <div class="startbox">
+    <h1 id="mainTitle">PC Advisor</h1>
+    <p class="lede">Type the parts of your PC, pick what is wrong with it, and see on a 3D model which parts to replace or upgrade.</p>
+    <button type="button" class="btn gold big" id="begin">Begin <span aria-hidden="true">→</span></button>
+  </div>
+</section>
+
+<section class="slide" data-slide="1" aria-labelledby="buildTitle" hidden>
+  <div class="in">
+    <div class="sh2"><h2 id="buildTitle">Your PC and its problems</h2></div>
+    <div class="howto panel guide" aria-label="How to write your parts">
+      <p><b>How to write your parts:</b> the part type first, then what it is. Several parts go in one message with commas. For example: cpu Ryzen 5 5600, gpu RTX 4070 12 GB, ram 16 GB DDR4, ssd 1 TB, hdd 2 TB, psu 650 W, cooler AK400, board B550, case NZXT H510.</p>
+    </div>
+    <div class="grid2 duo">
+      <div class="chat panel" aria-label="Assistant: part finder">
+        <div class="chead"><span class="av" aria-hidden="true">1</span><div><b>Part finder</b></div></div>
+        <div class="msgs" id="msgs1" role="log" aria-live="polite"></div>
+        <div class="parts" id="parts" aria-label="Parts you added"></div>
+        <form class="cform" id="form1" autocomplete="off"><label class="sr" for="in1">Write your parts: type, then what it is</label><input id="in1" spellcheck="false"><button class="send" type="submit" aria-label="Send">→</button></form>
+      </div>
+      <div class="picker panel" role="group" aria-labelledby="probHead">
+        <div class="chead"><span class="av" aria-hidden="true">2</span><div><b id="probHead">Problems</b><span><b id="pickCount">0</b> of 5 picked</span></div></div>
+        <div class="pgroups" id="picker"></div>
+      </div>
+    </div>
+  </div>
+  <div class="navbar"><div class="in"><button type="button" class="btn line" data-go="0">← Back</button><span class="navnote"><span id="buildNote"></span> · <span id="pickNote">Pick at least one problem.</span></span><button type="button" class="btn gold" id="toAnswer" data-go="2" disabled>Get the answer →</button></div></div>
+</section>
+
+<section class="slide" data-slide="2" aria-labelledby="ansTitle" hidden>
+  <div class="in">
+    <div class="sh2"><h2 id="ansTitle">What to replace or upgrade</h2></div>
+    <div class="grid2 ans">
+      <div class="viewer panel"><div class="stagehold" id="answerHold">
+          <div class="stage" id="stage">
+            <canvas id="gl" aria-label="3D model of your PC. Drag to turn it, scroll to zoom, click a part."></canvas>
+            <p class="v3msg" id="v3msg">Loading the 3D engine…</p>
+            <div class="tip" id="tip" hidden></div>
+            <div class="vbar">
+              <button type="button" class="xbtn" id="explode" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M4 4l3 3M20 4l-3 3M4 20l3-3M20 20l-3-3"/></svg><span>Take apart</span></button>
+            </div>
+          </div>
+      </div></div>
+      <div class="result" id="result" aria-live="polite"></div>
+    </div>
+  </div>
+  <div class="navbar"><div class="in"><button type="button" class="btn line" data-go="1">← Back</button><span class="navnote"></span><button type="button" class="btn gold" id="restart">Start over</button></div></div>
+</section>
+
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const go = id => $(id).scrollIntoView({ block: 'start', behavior: reduce() ? 'auto' : 'smooth' });
+
+/* ---------- the parts list: real models with the specs PC Advisor needs ----------
+   g = gaming score, m = multitasking score (rough comparisons, higher is faster) */
+const C = (id, name, sock, gen, c, t, ghz, tdp, year, g, m, igpu, box) => ({ id, name, sock, gen, c, t, ghz, tdp, year, g, m, igpu, box });
+const DB = {
+  cpu: [
+    C('r5-1600', 'AMD Ryzen 5 1600', 'AM4', 'r1000', 6, 12, 3.6, 65, 2017, 38, 45, false, true),
+    C('r5-2600', 'AMD Ryzen 5 2600', 'AM4', 'r2000', 6, 12, 3.9, 65, 2018, 42, 50, false, true),
+    C('r5-3600', 'AMD Ryzen 5 3600', 'AM4', 'r3000', 6, 12, 4.2, 65, 2019, 52, 60, false, true),
+    C('r5-5600', 'AMD Ryzen 5 5600', 'AM4', 'r5000', 6, 12, 4.4, 65, 2022, 70, 70, false, true),
+    C('r5-5600x', 'AMD Ryzen 5 5600X', 'AM4', 'r5000', 6, 12, 4.6, 65, 2020, 72, 72, false, true),
+    C('r7-5700x', 'AMD Ryzen 7 5700X', 'AM4', 'r5000', 8, 16, 4.6, 65, 2022, 74, 90, false, false),
+    C('r7-5800x3d', 'AMD Ryzen 7 5800X3D', 'AM4', 'r5000', 8, 16, 4.5, 105, 2022, 95, 88, false, false),
+    C('r9-5900x', 'AMD Ryzen 9 5900X', 'AM4', 'r5000', 12, 24, 4.8, 105, 2020, 78, 125, false, false),
+    C('r5-7600', 'AMD Ryzen 5 7600', 'AM5', 'r7000', 6, 12, 5.1, 65, 2023, 88, 90, true, true),
+    C('r7-7700x', 'AMD Ryzen 7 7700X', 'AM5', 'r7000', 8, 16, 5.4, 105, 2022, 95, 115, true, false),
+    C('r7-7800x3d', 'AMD Ryzen 7 7800X3D', 'AM5', 'r7000', 8, 16, 5.0, 120, 2023, 120, 110, true, false),
+    C('r9-7950x', 'AMD Ryzen 9 7950X', 'AM5', 'r7000', 16, 32, 5.7, 170, 2022, 105, 200, true, false),
+    C('r5-9600x', 'AMD Ryzen 5 9600X', 'AM5', 'r9000', 6, 12, 5.4, 65, 2024, 98, 100, true, false),
+    C('r7-9800x3d', 'AMD Ryzen 7 9800X3D', 'AM5', 'r9000', 8, 16, 5.2, 120, 2024, 135, 125, true, false),
+    C('r9-9950x', 'AMD Ryzen 9 9950X', 'AM5', 'r9000', 16, 32, 5.7, 170, 2024, 112, 230, true, false),
+    C('i5-8400', 'Intel Core i5-8400', 'LGA1151', 'i8', 6, 6, 4.0, 65, 2017, 45, 45, true, true),
+    C('i5-9400f', 'Intel Core i5-9400F', 'LGA1151', 'i9', 6, 6, 4.1, 65, 2019, 48, 48, false, true),
+    C('i7-9700k', 'Intel Core i7-9700K', 'LGA1151', 'i9', 8, 8, 4.9, 95, 2018, 62, 65, true, false),
+    C('i3-10100f', 'Intel Core i3-10100F', 'LGA1200', 'i10', 4, 8, 4.3, 65, 2020, 42, 38, false, true),
+    C('i5-10400f', 'Intel Core i5-10400F', 'LGA1200', 'i10', 6, 12, 4.3, 65, 2020, 55, 58, false, true),
+    C('i5-11400f', 'Intel Core i5-11400F', 'LGA1200', 'i11', 6, 12, 4.4, 65, 2021, 62, 63, false, true),
+    C('i3-12100f', 'Intel Core i3-12100F', 'LGA1700', 'i12', 4, 8, 4.3, 58, 2022, 62, 50, false, true),
+    C('i5-12400f', 'Intel Core i5-12400F', 'LGA1700', 'i12', 6, 12, 4.4, 65, 2022, 72, 72, false, true),
+    C('i5-13400f', 'Intel Core i5-13400F', 'LGA1700', 'i13', 10, 16, 4.6, 65, 2023, 78, 90, false, true),
+    C('i5-14600k', 'Intel Core i5-14600K', 'LGA1700', 'i14', 14, 20, 5.3, 125, 2023, 100, 130, true, false),
+    C('i7-13700k', 'Intel Core i7-13700K', 'LGA1700', 'i13', 16, 24, 5.4, 125, 2022, 100, 150, true, false),
+    C('i7-14700k', 'Intel Core i7-14700K', 'LGA1700', 'i14', 20, 28, 5.6, 125, 2023, 108, 165, true, false),
+    C('i9-14900k', 'Intel Core i9-14900K', 'LGA1700', 'i14', 24, 32, 6.0, 125, 2023, 112, 185, true, false),
+    C('u5-245k', 'Intel Core Ultra 5 245K', 'LGA1851', 'u2', 14, 14, 5.2, 125, 2024, 95, 125, true, false)
+  ],
+  board: [
+    {id:'b450', name:'MSI B450 Tomahawk Max', sock:'AM4', ram:'DDR4', m2:true, wifi:false, ok:['r1000','r2000','r3000','r5000'], bios:['r5000']},
+    {id:'a520', name:'Gigabyte A520M S2H', sock:'AM4', ram:'DDR4', m2:true, wifi:false, ok:['r3000','r5000']},
+    {id:'b550', name:'ASUS TUF Gaming B550-Plus WiFi II', sock:'AM4', ram:'DDR4', m2:true, wifi:true, ok:['r3000','r5000']},
+    {id:'b650', name:'MSI B650 Gaming Plus WiFi', sock:'AM5', ram:'DDR5', m2:true, wifi:true, ok:['r7000','r9000'], bios:['r9000']},
+    {id:'b650ax', name:'Gigabyte B650 Aorus Elite AX', sock:'AM5', ram:'DDR5', m2:true, wifi:true, ok:['r7000','r9000'], bios:['r9000']},
+    {id:'x670e', name:'MSI MPG X670E Carbon WiFi', sock:'AM5', ram:'DDR5', m2:true, wifi:true, ok:['r7000','r9000'], bios:['r9000']},
+    {id:'b365', name:'ASUS Prime B365M-A', sock:'LGA1151', ram:'DDR4', m2:true, wifi:false, ok:['i8','i9']},
+    {id:'b560', name:'Gigabyte B560M DS3H', sock:'LGA1200', ram:'DDR4', m2:true, wifi:false, ok:['i10','i11']},
+    {id:'b660d4', name:'Gigabyte B660M DS3H DDR4', sock:'LGA1700', ram:'DDR4', m2:true, wifi:false, ok:['i12','i13','i14'], bios:['i13','i14']},
+    {id:'b760d5', name:'MSI PRO B760-P WiFi', sock:'LGA1700', ram:'DDR5', m2:true, wifi:true, ok:['i12','i13','i14']},
+    {id:'z790e', name:'ASUS ROG Strix Z790-E Gaming WiFi', sock:'LGA1700', ram:'DDR5', m2:true, wifi:true, ok:['i12','i13','i14']},
+    {id:'b860', name:'MSI PRO B860-P WiFi', sock:'LGA1851', ram:'DDR5', m2:true, wifi:true, ok:['u2']}
+  ],
+  gpu: [
+    {id:'none', name:'No graphics card (built-in graphics)', vram:0, tbp:0, psu:0, year:0, g:10},
+    {id:'gtx1050ti', name:'NVIDIA GeForce GTX 1050 Ti', vram:4, tbp:75, psu:300, year:2016, g:20},
+    {id:'gtx1060', name:'NVIDIA GeForce GTX 1060 6GB', vram:6, tbp:120, psu:400, year:2016, g:30},
+    {id:'rx580', name:'AMD Radeon RX 580 8GB', vram:8, tbp:185, psu:500, year:2017, g:32},
+    {id:'gtx1650', name:'NVIDIA GeForce GTX 1650', vram:4, tbp:75, psu:300, year:2019, g:25},
+    {id:'gtx1660s', name:'NVIDIA GeForce GTX 1660 Super', vram:6, tbp:125, psu:450, year:2019, g:38},
+    {id:'rtx2060', name:'NVIDIA GeForce RTX 2060', vram:6, tbp:160, psu:500, year:2019, g:45},
+    {id:'rtx3050', name:'NVIDIA GeForce RTX 3050 8GB', vram:8, tbp:130, psu:550, year:2022, g:42},
+    {id:'rtx3060', name:'NVIDIA GeForce RTX 3060 12GB', vram:12, tbp:170, psu:550, year:2021, g:55},
+    {id:'rx6600', name:'AMD Radeon RX 6600', vram:8, tbp:132, psu:500, year:2021, g:55},
+    {id:'rtx3060ti', name:'NVIDIA GeForce RTX 3060 Ti', vram:8, tbp:200, psu:600, year:2020, g:68},
+    {id:'rtx3070', name:'NVIDIA GeForce RTX 3070', vram:8, tbp:220, psu:650, year:2020, g:75},
+    {id:'rx7600', name:'AMD Radeon RX 7600', vram:8, tbp:165, psu:550, year:2023, g:62},
+    {id:'rtx4060', name:'NVIDIA GeForce RTX 4060', vram:8, tbp:115, psu:550, year:2023, g:64},
+    {id:'rtx4060ti', name:'NVIDIA GeForce RTX 4060 Ti 8GB', vram:8, tbp:160, psu:550, year:2023, g:74},
+    {id:'rtx5060', name:'NVIDIA GeForce RTX 5060', vram:8, tbp:145, psu:550, year:2025, g:76},
+    {id:'rtx5060ti', name:'NVIDIA GeForce RTX 5060 Ti 16GB', vram:16, tbp:180, psu:600, year:2025, g:86},
+    {id:'rtx4070', name:'NVIDIA GeForce RTX 4070', vram:12, tbp:200, psu:650, year:2023, g:95},
+    {id:'rx7800xt', name:'AMD Radeon RX 7800 XT', vram:16, tbp:263, psu:700, year:2023, g:105},
+    {id:'rtx4070s', name:'NVIDIA GeForce RTX 4070 Super', vram:12, tbp:220, psu:650, year:2024, g:108},
+    {id:'rtx5070', name:'NVIDIA GeForce RTX 5070', vram:12, tbp:250, psu:650, year:2025, g:115},
+    {id:'rtx4080s', name:'NVIDIA GeForce RTX 4080 Super', vram:16, tbp:320, psu:750, year:2024, g:150},
+    {id:'rtx4090', name:'NVIDIA GeForce RTX 4090', vram:24, tbp:450, psu:850, year:2022, g:190},
+    {id:'rtx5070ti', name:'NVIDIA GeForce RTX 5070 Ti', vram:16, tbp:300, psu:750, year:2025, g:140},
+    {id:'rtx5080', name:'NVIDIA GeForce RTX 5080', vram:16, tbp:360, psu:850, year:2025, g:165},
+    {id:'rtx5090', name:'NVIDIA GeForce RTX 5090', vram:32, tbp:575, psu:1000, year:2025, g:245},
+    {id:'rx7900xtx', name:'AMD Radeon RX 7900 XTX', vram:24, tbp:355, psu:800, year:2022, g:165}
+  ],
+  ram: [
+    {id:'d4-4x1', name:'Kingston ValueRAM 4 GB DDR4-2400', size:4, sticks:1, type:'DDR4', mt:2400},
+    {id:'d4-8x1', name:'Crucial 8 GB (1×8) DDR4-2666', size:8, sticks:1, type:'DDR4', mt:2666},
+    {id:'d4-8x2', name:'Corsair Vengeance LPX 8 GB (2×4) DDR4-2666', size:8, sticks:2, type:'DDR4', mt:2666},
+    {id:'d4-16x1', name:'Kingston FURY Beast 16 GB (1×16) DDR4-3200', size:16, sticks:1, type:'DDR4', mt:3200},
+    {id:'d4-16x2', name:'Corsair Vengeance LPX 16 GB (2×8) DDR4-3200', size:16, sticks:2, type:'DDR4', mt:3200},
+    {id:'d4-32x2', name:'G.Skill Ripjaws V 32 GB (2×16) DDR4-3600', size:32, sticks:2, type:'DDR4', mt:3600},
+    {id:'d5-16x2', name:'Kingston FURY Beast 16 GB (2×8) DDR5-5600', size:16, sticks:2, type:'DDR5', mt:5600},
+    {id:'d5-32x2', name:'G.Skill Trident Z5 RGB 32 GB (2×16) DDR5-6000', size:32, sticks:2, type:'DDR5', mt:6000, rgb:true},
+    {id:'d5-32x2c', name:'Corsair Vengeance 32 GB (2×16) DDR5-6000', size:32, sticks:2, type:'DDR5', mt:6000},
+    {id:'d5-32x2f', name:'G.Skill Flare X5 32 GB (2×16) DDR5-6000', size:32, sticks:2, type:'DDR5', mt:6000},
+    {id:'d5-64x2', name:'Corsair Vengeance 64 GB (2×32) DDR5-6000', size:64, sticks:2, type:'DDR5', mt:6000}
+  ],
+  sto: [
+    {id:'hdd-barracuda', name:'Seagate BarraCuda 1 TB (HDD, 7200 rpm)', type:'hdd', size:1000, read:210},
+    {id:'hdd-wdblue', name:'WD Blue 1 TB (HDD, 7200 rpm)', type:'hdd', size:1000, read:150},
+    {id:'sata-a400', name:'Kingston A400 480 GB (SATA SSD)', type:'sata', size:480, read:500},
+    {id:'sata-870', name:'Samsung 870 EVO 1 TB (SATA SSD)', type:'sata', size:1000, read:560},
+    {id:'nvme-980', name:'Samsung 980 500 GB (NVMe, PCIe 3.0)', type:'nvme', size:500, read:3100},
+    {id:'nvme-p3', name:'Crucial P3 1 TB (NVMe, PCIe 3.0)', type:'nvme', size:1000, read:3500},
+    {id:'nvme-sn770', name:'WD Black SN770 1 TB (NVMe, PCIe 4.0)', type:'nvme', size:1000, read:5150},
+    {id:'nvme-p3p2', name:'Crucial P3 Plus 2 TB (NVMe, PCIe 4.0)', type:'nvme', size:2000, read:5000},
+    {id:'nvme-990', name:'Samsung 990 Pro 2 TB (NVMe, PCIe 4.0)', type:'nvme', size:2000, read:7450},
+    {id:'nvme-sn850x', name:'WD Black SN850X 1 TB (NVMe, PCIe 4.0)', type:'nvme', size:1000, read:7300},
+    {id:'nvme-p5p', name:'Crucial P5 Plus 1 TB (NVMe, PCIe 4.0)', type:'nvme', size:1000, read:6600}
+  ],
+  psu: [
+    {id:'psu-300', name:'Generic 300 W office power supply', w:300, rating:'none'},
+    {id:'psu-400', name:'Generic 400 W (no 80 Plus rating)', w:400, rating:'none'},
+    {id:'psu-evga500', name:'EVGA 500 W1 (80 Plus White)', w:500, rating:'White'},
+    {id:'psu-cv550', name:'Corsair CV550 (80 Plus Bronze)', w:550, rating:'Bronze'},
+    {id:'psu-bq650', name:'be quiet! System Power 10 650 W (80 Plus Bronze)', w:650, rating:'Bronze'},
+    {id:'psu-rm750e', name:'Corsair RM750e (80 Plus Gold)', w:750, rating:'Gold'},
+    {id:'psu-dp13', name:'be quiet! Dark Power 13 750 W (80 Plus Titanium)', w:750, rating:'Titanium'},
+    {id:'psu-gx850', name:'Seasonic Focus GX-850 (80 Plus Gold)', w:850, rating:'Gold'},
+    {id:'psu-rm1000x', name:'Corsair RM1000x (80 Plus Gold)', w:1000, rating:'Gold'}
+  ],
+  cool: [
+    {id:'stock', name:'Stock cooler from the CPU box', type:'stock', cap:65},
+    {id:'h212', name:'Cooler Master Hyper 212', type:'tower', cap:150},
+    {id:'ak400', name:'DeepCool AK400', type:'tower', cap:220},
+    {id:'pa120', name:'Thermalright Peerless Assassin 120 SE', type:'dual', cap:245},
+    {id:'lf3', name:'Arctic Liquid Freezer III 360', type:'aio', cap:300},
+    {id:'nhd15', name:'Noctua NH-D15', type:'dual', cap:250},
+    {id:'kraken360', name:'NZXT Kraken 360', type:'aio', cap:300}
+  ]
+};
+const SLOTS = [
+  ['cpu', 'CPU', 'e.g. ryzen 5 3600 or i5 12400f'],
+  ['board', 'Motherboard', 'e.g. b450 tomahawk'],
+  ['gpu', 'Graphics card', 'e.g. rtx 3060, rx 6600 or none'],
+  ['ram', 'RAM', 'e.g. 16gb ddr4 2x8'],
+  ['sto', 'Storage', 'e.g. 1tb nvme or hdd'],
+  ['psu', 'Power supply', 'e.g. 650w gold'],
+  ['cool', 'CPU cooler', 'e.g. stock, tower or water']
+];
+const SNAME = Object.fromEntries(SLOTS.map(s => [s[0], s[1]]));
+const byId = (slot, id) => DB[slot].find(p => p.id === id) || null;
+const gb = n => n >= 1000 ? n / 1000 + ' TB' : n + ' GB';
+const STYPE = { hdd: 'Hard disk (HDD)', sata: 'SATA SSD', nvme: 'NVMe SSD' };
+const CTYPE = { stock: 'Small stock cooler', tower: 'Tower cooler', dual: 'Dual-tower cooler', aio: 'Liquid cooler (AIO)' };
+function specOf(slot, p) {
+  if (!p) return '';
+  switch (slot) {
+    case 'cpu': return `${p.c} cores · ${p.t} threads · up to ${p.ghz} GHz · ${p.tdp} W · ${p.sock}${p.igpu ? '' : ' · no built-in graphics'}`;
+    case 'board': return `${p.sock} · ${p.ram} · M.2 slot · ${p.wifi ? 'Wi-Fi' : 'no Wi-Fi'}`;
+    case 'gpu': return p.id === 'none' ? 'Uses the graphics built into the CPU' : `${p.vram} GB video memory · ${p.tbp} W · needs a ${p.psu} W PSU`;
+    case 'ram': return `${p.size} GB · ${p.sticks} stick${p.sticks > 1 ? 's' : ''} · ${p.type}-${p.mt}`;
+    case 'sto': return `${STYPE[p.type]} · ${gb(p.size)} · reads ${p.read.toLocaleString('en')} MB/s`;
+    case 'psu': return `${p.w} W · ${p.rating === 'none' ? 'no efficiency rating' : '80 Plus ' + p.rating}`;
+    case 'cool': return `${CTYPE[p.type]} · handles about ${p.cap} W`;
+  }
+  return '';
+}
+
+/* ---------- the build, and what PC Advisor works out from it ---------- */
+const B = {};
+const HIST = [];
+function derive(ids) {
+  const d = {};
+  SLOTS.forEach(([s]) => { d[s] = ids[s] ? byId(s, ids[s]) : null; });
+  const { cpu, gpu, ram } = d;
+  d.gpuEff = !gpu ? 0 : gpu.id === 'none' ? (cpu && cpu.igpu ? 10 : 0) : gpu.g;
+  const ramF = !ram ? 1 : ram.size < 8 ? .6 : ram.size < 16 ? .85 : 1, chanF = ram && ram.sticks === 1 ? .9 : 1;
+  d.game = cpu && gpu ? Math.round(Math.min(d.gpuEff, cpu.g * 1.15) * ramF * chanF) : 0;
+  d.multi = cpu ? Math.round(cpu.m * (!ram ? 1 : ram.size < 8 ? .5 : ram.size < 16 ? .75 : ram.size < 32 ? 1 : 1.1)) : 0;
+  d.draw = (cpu ? cpu.tdp : 0) + (gpu ? gpu.tbp : 0) + 60;   // + motherboard, RAM, drives and fans
+  d.rec = Math.max(gpu ? gpu.psu : 0, Math.ceil(d.draw * 1.4 / 50) * 50);
+  return d;
+}
+const TIER = g => g < 20 ? 'office, old games' : g < 40 ? 'esports, 1080p low' : g < 60 ? '1080p medium' : g < 90 ? '1080p high' : g < 125 ? '1440p high' : '4K';
+function compat(d) {
+  const out = [], { cpu, board, gpu, ram, psu, cool } = d;
+  if (cpu && board) {
+    if (cpu.sock !== board.sock) out.push(['bad', `The ${cpu.name} (${cpu.sock}) does not fit the ${board.sock} socket of the ${board.name}.`, ['board', 'cpu'], 'The CPU does not fit the motherboard']);
+    else if (!board.ok.includes(cpu.gen)) out.push(['bad', `The ${board.name} does not support the ${cpu.name}, even though the socket is the same.`, ['board', 'cpu'], 'The motherboard does not support this CPU']);
+    else if (board.bios && board.bios.includes(cpu.gen)) out.push(['info', `The ${board.name} may need a BIOS update before the ${cpu.name} starts.`, ['board']]);
+  }
+  if (ram && board && ram.type !== board.ram) out.push(['bad', `${ram.type} RAM does not fit a ${board.ram} motherboard: the notch is in a different place.`, ['ram', 'board'], `${ram.type} RAM does not fit this motherboard`]);
+  if (cpu && gpu && gpu.id === 'none' && !cpu.igpu) out.push(['bad', `The ${cpu.name} has no built-in graphics, so without a graphics card there is no picture.`, ['gpu', 'cpu'], 'No picture: the CPU has no built-in graphics']);
+  if (psu && gpu && gpu.psu > psu.w) out.push(['warn', `The ${gpu.name} needs at least a ${gpu.psu} W power supply. Yours gives ${psu.w} W.`, ['psu', 'gpu']]);
+  else if (psu && cpu && gpu && d.draw > psu.w * .8) out.push(['warn', `The PC can draw about ${d.draw} W: over 80% of the ${psu.w} W power supply.`, ['psu']]);
+  if (cool && cpu && cool.type === 'stock' && !cpu.box) out.push(['warn', `The ${cpu.name} comes without a cooler in the box, so it needs a separate one.`, ['cool', 'cpu']]);
+  else if (cool && cpu && cool.cap < cpu.tdp) out.push(['warn', `The cooler handles about ${cool.cap} W, but the ${cpu.name} is rated ${cpu.tdp} W.`, ['cool', 'cpu']]);
+  return out;
+}
+
+/* ---------- problems: what the user can pick or type ---------- */
+const PROBLEMS = [
+  {id:'fps', title:'Low FPS in games', sub:'Games run choppy or below 60 FPS', kw:['fps','low frame','choppy','lag']},
+  {id:'stutter', title:'Stutters and short freezes', sub:'The picture hangs for a moment', kw:['stutter','hitch','freez']},
+  {id:'loading', title:'Slow start and loading', sub:'Windows, apps or game levels load slowly', kw:['boot','start up','startup','loading','load slow','takes long']},
+  {id:'multi', title:'Slow with many tabs or apps', sub:'Browser, Discord and a game at once', kw:['tabs','chrome','browser','multitask','many apps']},
+  {id:'heat', title:'Overheating or loud fans', sub:'Hot case, fans spin up and get loud',
+    kw:['overheat','too hot','temperature','temps','loud','fan noise','noisy']},
+  {id:'shutdown', title:'Turns off or restarts by itself', sub:'Often under load, in games', kw:['shuts down','shut down','turns off','restart','reboot','power off']},
+  {id:'bsod', title:'Blue screens and crashes', sub:'Stop codes, apps or games crash', kw:['blue screen','bsod','crash','stop code']},
+  {id:'storage', title:'Storage is full', sub:'"Not enough space" when installing', kw:['storage','no space','disk full','drive full','space left']},
+  {id:'wifi', title:'No internet or Wi-Fi drops', sub:'Lag spikes, disconnects, slow downloads', kw:['wifi','wi-fi','wi fi','internet','network','ping','lag spike']},
+  {id:'noboot', title:'Does not start or no picture', sub:'Black screen, no signal, fans only', kw:["won't turn on",'wont turn on','no picture','no display','black screen','no signal']}
+];
+const PROB = Object.fromEntries(PROBLEMS.map(p => [p.id, p]));
+const P = { manual: new Set(), heard: new Set(), muted: new Set() };
+const picked = () => PROBLEMS.filter(p => (P.manual.has(p.id) || P.heard.has(p.id)) && !P.muted.has(p.id)).map(p => p.id);
+
+/* ---------- PROCESS: the rules for each problem ---------- */
+const FREE = {
+  fps: ['Update the graphics driver (NVIDIA app or AMD Adrenalin).', 'Plug the monitor into the graphics card, not into the motherboard.', 'Set the monitor to its full refresh rate: Settings → System → Display → Advanced display.', 'Lower shadows and resolution scale first: they cost the most FPS.'],
+  stutter: ['Turn on XMP or EXPO in the BIOS so the RAM runs at its rated speed.', 'Install games on an SSD, not on a hard disk.', 'Close overlays and apps running in the background.'],
+  loading: ['Turn off apps you do not need at start-up: Task Manager → Startup apps.', 'Keep at least 15% of the drive free.'],
+  multi: ['Turn on Memory Saver in Chrome or sleeping tabs in Edge.', 'Close apps you are not using: Task Manager → Processes, sort by Memory.'],
+  heat: ['Clean the dust out of the fans and filters (power off and unplug first).', 'Front fans should pull air in; rear and top fans push it out.', 'Replace the thermal paste if the PC is 3 years old or more.', 'Check temperatures with HWiNFO: most CPUs are fine under 85–90 °C in games.'],
+  shutdown: ['Open Event Viewer → Windows Logs → System and look for "Kernel-Power 41".', 'Check that every power cable of the graphics card is plugged in.', 'Check CPU and GPU temperatures: overheating also switches a PC off.'],
+  bsod: ['Write down the stop code and search for it on Microsoft\'s website.', 'Update the chipset and graphics drivers.', 'Test the RAM with Windows Memory Diagnostic or MemTest86.', 'If crashes started after turning on XMP or EXPO, turn it off to test.'],
+  storage: ['Settings → System → Storage → Cleanup recommendations.', 'Uninstall games you no longer play: big games take 100 GB or more.', 'Move videos to an external drive or to the cloud.'],
+  wifi: ['Use an Ethernet cable for games: it is faster and more stable than Wi-Fi.', 'Restart the router and the PC.', 'Update the network driver from the motherboard maker\'s website.'],
+  noboot: ['Check the switch on the back of the power supply and the 24-pin and 8-pin CPU cables.', 'Plug the monitor into the graphics card.', 'Take the RAM out and press it back in until it clicks.', 'Reset the BIOS (clear CMOS) with the button or jumper on the motherboard.']
+};
+function rules(id, d) {
+  const checks = [], finds = [];
+  const c = (text, cond) => { checks.push([text, !!cond]); return !!cond; };
+  const { cpu, board, gpu, ram, sto, psu, cool } = d;
+  const need = list => {
+    const miss = list.filter(s => !d[s]);
+    if (miss.length) finds.push({ part: miss[0], title: `Enter your ${miss.map(s => SNAME[s].toLowerCase()).join(' and ')} to check this`, why: 'PC Advisor needs these parts to look for the cause.' });
+    return !miss.length;
+  };
+  const ramFind = () => finds.push({ part: 'ram', title: ram.sticks === 1 && ram.size < 16 ? `${ram.size} GB in one stick: too little, and single channel` : ram.sticks === 1 ? 'Your RAM runs in single channel' : `${ram.size} GB of RAM is not enough`,
+    why: (ram.size < 16 ? `Windows, a game and a browser together often use more than ${ram.size} GB, so data is swapped to the much slower drive. ` : '') + (ram.sticks === 1 ? 'With one stick the CPU reaches memory over one 64-bit channel; two matching sticks make it 128 bits wide.' : ''), up: { slot: 'ram' } });
+  const psuWeak = () => !!(psu && gpu && cpu) && c(`Power supply ${psu.w} W is below the ${d.rec} W this PC needs`, psu.w < d.rec);
+  const psuFind = why => finds.push({ part: 'psu', title: `${psu.w} W is not enough power for this PC`, why, up: { slot: 'psu' } });
+  switch (id) {
+    case 'fps':
+      if (!need(['cpu', 'gpu', 'ram'])) break;
+      if (c('No graphics card: games run on built-in graphics', gpu.id === 'none')) finds.push({ part: 'gpu', title: 'You play on built-in graphics', why: 'The graphics built into the CPU share the RAM and have a small part of the power of a graphics card. That is fine for office work, not for games.', up: { slot: 'gpu' } });
+      else {
+        const weak = c(`Graphics card score ${gpu.g} is under 60 (1080p high)`, gpu.g < 60);
+        const lowV = c(`${gpu.vram} GB video memory is under 8 GB`, gpu.vram < 8);
+        if (weak || lowV) finds.push({ part: 'gpu', title: weak ? `The ${gpu.name} is the limit` : `${gpu.vram} GB of video memory is too little`, why: (weak ? `It scores ${gpu.g}, while new games want about 60 for 1080p at high settings. The graphics card draws every frame, so it decides your FPS. ` : '') + (lowV ? `New games use about 8 GB of video memory for textures; with ${gpu.vram} GB they are swapped through slower RAM.` : ''), up: { slot: 'gpu', want: { vram: true } } });
+        if (c(`CPU score ${cpu.g} holds back graphics card score ${gpu.g}`, cpu.g * 1.15 < gpu.g * .8)) finds.push({ part: 'cpu', title: 'The CPU holds back your graphics card', why: `Your CPU scores ${cpu.g} and the graphics card ${gpu.g}. The CPU cannot prepare frames fast enough, so the graphics card waits.`, up: { slot: 'cpu' } });
+      }
+      if (c(`${ram.size} GB RAM is under 16 GB, or only one stick`, ram.size < 16 || ram.sticks === 1)) ramFind();
+      break;
+    case 'stutter':
+      if (!need(['cpu', 'ram', 'sto'])) break;
+      if (c(`${ram.size} GB RAM in ${ram.sticks} stick${ram.sticks > 1 ? 's' : ''}: under 16 GB or single channel`, ram.size < 16 || ram.sticks === 1)) ramFind();
+      if (c(`The CPU has ${cpu.t} threads (8 or fewer) and a score under 70`, cpu.t <= 8 && cpu.g < 70)) finds.push({ part: 'cpu', title: `${cpu.t} threads are few for today`, why: 'Games now spread their work over many threads. When all of them are busy, the next frame waits and you feel a stutter.', up: { slot: 'cpu', want: { threads: true } } });
+      if (c('Games are on a hard disk', sto.type === 'hdd')) finds.push({ part: 'sto', title: 'Games load from a hard disk', why: `An HDD reads about ${sto.read} MB/s from a spinning disk, so the game stops for a moment each time it loads new data.`, up: { slot: 'sto' } });
+      break;
+    case 'loading':
+      if (!need(['sto'])) break;
+      if (c('Windows and apps are on a hard disk', sto.type === 'hdd')) finds.push({ part: 'sto', title: 'Your PC starts from a hard disk', why: `An HDD reads about ${sto.read} MB/s and has to move its arm to find each file. ${board && board.m2 ? 'An NVMe SSD in the M.2 slot reads 3 000–7 000 MB/s' : 'A SATA SSD reads about 550 MB/s'} and finds files almost at once.`, up: { slot: 'sto' } });
+      else if (c('A SATA SSD while the board has an M.2 slot', sto.type === 'sata' && board && board.m2)) finds.push({ part: 'sto', title: 'An NVMe SSD would help a little', why: 'A SATA SSD is limited to about 550 MB/s. Your motherboard has an M.2 slot for NVMe drives that read 5 to 12 times faster, though games load only a few seconds quicker.', up: { slot: 'sto' } });
+      break;
+    case 'multi':
+      if (!need(['cpu', 'ram'])) break;
+      if (c(`${ram.size} GB RAM is under 16 GB`, ram.size < 16)) ramFind();
+      if (c(`The CPU has ${cpu.t} threads (6 or fewer)`, cpu.t <= 6)) finds.push({ part: 'cpu', title: `${cpu.t} threads are busy all the time`, why: 'Every app and browser tab wants CPU time. With 6 threads or fewer they queue up, and switching between them feels slow.', up: { slot: 'cpu', want: { threads: true } } });
+      break;
+    case 'heat':
+      if (!need(['cpu', 'cool'])) break;
+      if (c(`The cooler handles ${cool.cap} W, the CPU is rated ${cpu.tdp} W`, cool.cap < cpu.tdp)) finds.push({ part: 'cool', title: 'The cooler is too small for this CPU', why: `The ${cpu.name} can make about ${cpu.tdp} W of heat, more than the cooler can carry away. The CPU then slows itself down to stay safe.`, up: { slot: 'cool' } });
+      else if (c('It uses the small stock cooler', cool.type === 'stock')) finds.push({ part: 'cool', title: 'The stock cooler is small and loud', why: 'A stock cooler has a small heat sink, so its fan must spin fast and loud whenever the CPU works hard.', up: { slot: 'cool' } });
+      if (gpu && c(`The graphics card draws ${gpu.tbp} W (250 W or more)`, gpu.tbp >= 250)) finds.push({ part: 'gpu', title: 'A hot graphics card needs good airflow', why: `The ${gpu.name} turns up to ${gpu.tbp} W into heat inside the case. Without enough fans the air inside gets hot and everything runs louder.`, alts: ['Add at least two front intake fans and one rear exhaust fan.'] });
+      break;
+    case 'shutdown':
+      if (!need(['cpu', 'gpu', 'psu'])) break;
+      if (psuWeak()) psuFind(`Your CPU and graphics card can draw about ${d.draw} W together. When a game asks for more power than the supply can give, it switches the PC off to protect itself.`);
+      else if (c('The power supply has no efficiency rating', psu.rating === 'none')) psuFind('Cheap power supplies without an 80 Plus rating often cannot hold a steady voltage when a game suddenly asks for more power.');
+      if (cool && c(`The cooler handles ${cool.cap} W, the CPU is rated ${cpu.tdp} W`, cool.cap < cpu.tdp)) finds.push({ part: 'cool', title: 'The CPU overheats and the PC switches off', why: 'When the CPU passes its safe temperature, the motherboard turns the PC off to protect it.', up: { slot: 'cool' } });
+      break;
+    case 'bsod':
+      if (!need(['ram', 'psu'])) break;
+      if (psuWeak()) psuFind('Unstable power makes the CPU and RAM read wrong values, and Windows stops with a blue screen.');
+      if (c(`${ram.type}-${ram.mt} RAM is fast (3600 MT/s or more)`, ram.mt >= 3600)) finds.push({ part: 'ram', title: 'Fast RAM settings can cause crashes', why: `Your RAM is rated ${ram.mt} MT/s. If the CPU's memory controller cannot keep up, a single wrong bit crashes Windows. Lower the speed one step in the BIOS to test.` });
+      break;
+    case 'storage':
+      if (!need(['sto'])) break;
+      if (c(`The drive holds ${gb(sto.size)} (under 1 TB)`, sto.size < 1000)) finds.push({ part: 'sto', title: `${gb(sto.size)} is small for today`, why: 'Windows needs about 30 GB, and one big game can take 100 GB or more.', up: { slot: 'sto', want: { space: true } } });
+      else if (c('Storage is a hard disk', sto.type === 'hdd')) finds.push({ part: 'sto', title: 'Add an SSD and keep the hard disk for files', why: 'Moving Windows and games to a new SSD frees the hard disk for photos and videos, and everything loads faster too.', up: { slot: 'sto', want: { space: true } } });
+      break;
+    case 'wifi':
+      if (!need(['board'])) break;
+      if (c(`The ${board.name} has no built-in Wi-Fi`, !board.wifi)) finds.push({ part: 'board', title: 'Your motherboard has no Wi-Fi', why: 'Without built-in Wi-Fi the PC uses a USB adapter. Small USB adapters have tiny antennas, so they are slow and drop out.', alts: ['Best for games: an Ethernet cable from the router.', 'Or a PCIe Wi-Fi card with antennas, such as the TP-Link Archer TX55E (Wi-Fi 6).'] });
+      break;
+    case 'noboot':
+      compat(d).filter(x => x[0] === 'bad').forEach(([, text, sl, title]) => { c(text, true); finds.push({ part: sl[0], title, why: text, up: { slot: sl[0], want: { fix: true } } }); });
+      if (!finds.length) c('Every part is compatible with the others', false);
+      if (psuWeak()) psuFind('The power supply cannot start this PC reliably.');
+      break;
+  }
+  return { checks, finds };
+}
+
+/* ---------- OUTPUT: compatible replacements, cheapest step first ---------- */
+const PLATFORMS = [
+  { set: { cpu: 'r5-7600', board: 'b650', ram: 'd5-32x2' }, label: 'AMD Ryzen 5 7600 + B650 + 32 GB DDR5' },
+  { set: { cpu: 'i5-13400f', board: 'b760d5', ram: 'd5-32x2' }, label: 'Intel Core i5-13400F + B760 + 32 GB DDR5' }
+];
+function options(slot, d, want = {}) {
+  const cur = d[slot], { board, cpu, psu } = d;
+  let list = DB[slot].filter(p => !cur || p.id !== cur.id);
+  const pick = [];
+  if (want.fix && slot !== 'gpu') return list.filter(p => fitsNow(slot, p) && (slot !== 'ram' || (p.sticks >= 2 && p.size >= 16))).sort((a, b) => (a.g || a.size || 0) - (b.g || b.size || 0)).slice(0, 3).map(p => ({ set: { [slot]: p.id }, p }));
+  const tiers = (arr, base, mults, prefer) => {
+    for (const m of mults) {
+      const pool = arr.filter(p => p.g >= base * m && !pick.includes(p));
+      const hit = (prefer && pool.find(prefer)) || pool[0];
+      if (hit) pick.push(hit);
+    }
+    return pick;
+  };
+  if (slot === 'gpu') {
+    list = list.filter(p => p.id !== 'none' && p.year >= 2021 && (!want.vram || p.vram >= 8)).sort((a, b) => a.g - b.g);
+    return tiers(list, cur && cur.id !== 'none' ? cur.g : 30, [1.3, 1.6, 2.2], p => !psu || p.psu <= psu.w).map(p => ({ set: { gpu: p.id }, p }));
+  }
+  if (slot === 'cpu') {
+    list = list.filter(p => board && p.sock === board.sock && board.ok.includes(p.gen) && (!want.threads || p.t >= 12)).sort((a, b) => a.g - b.g);
+    const out = tiers(list, cur ? cur.g * 1.15 : 0, [1, 1.3]).map(p => ({ set: { cpu: p.id }, p }));
+    return out.length ? out : PLATFORMS.map(x => ({ set: x.set, label: x.label }));
+  }
+  if (slot === 'ram') return list.filter(p => (!board || p.type === board.ram) && p.sticks >= 2 && p.size >= 16 && (!cur || p.size > cur.size || cur.sticks === 1)).sort((a, b) => a.size - b.size || a.mt - b.mt).slice(0, 3).map(p => ({ set: { ram: p.id }, p }));
+  if (slot === 'sto') return list.filter(p => p.type !== 'hdd' && (board && board.m2 ? p.type === 'nvme' : p.type === 'sata') && (!cur || p.read > cur.read || p.size > cur.size) && (!cur || p.size >= Math.min(1000, cur.size)) && (!want.space || p.size >= Math.max(1000, (cur ? cur.size : 0) + 1))).sort((a, b) => a.size - b.size || a.read - b.read).slice(0, 3).map(p => ({ set: { sto: p.id }, p }));
+  if (slot === 'psu') return list.filter(p => p.rating !== 'none' && p.w >= d.rec).sort((a, b) => a.w - b.w).slice(0, 3).map(p => ({ set: { psu: p.id }, p }));
+  if (slot === 'cool') return list.filter(p => p.cap >= Math.max(cpu ? cpu.tdp * 1.5 : 100, (cur ? cur.cap : 0) + 40)).sort((a, b) => a.cap - b.cap).slice(0, 3).map(p => ({ set: { cool: p.id }, p }));
+  return [];
+}
+function beforeAfter(slot, d, n) {
+  const row = (lbl, v, max, txt, af) => `<div class="row${af ? ' af' : ''}"><span>${lbl}</span><span class="bar"><i style="width:${Math.max(2, Math.min(100, v / max * 100))}%"></i></span><span>${txt}</span></div>`;
+  if (slot === 'gpu' || slot === 'cpu' || slot === 'ram') return row('Now', d.game, 150, d.game) + row('After', n.game, 150, n.game, 1) + `<small>gaming score · ${TIER(n.game)}</small>`;
+  if (slot === 'sto') return row('Now', Math.log10(d.sto ? d.sto.read : 100), 4, d.sto ? d.sto.read : 0) + row('After', Math.log10(n.sto.read), 4, n.sto.read, 1) + '<small>read speed, MB/s</small>';
+  if (slot === 'psu') return row('Now', d.psu ? d.psu.w : 0, 1000, d.psu ? d.psu.w : 0) + row('After', n.psu.w, 1000, n.psu.w, 1) + `<small>watts · this PC needs ${d.rec} W</small>`;
+  if (slot === 'cool') return row('Now', d.cool ? d.cool.cap : 0, 300, d.cool ? d.cool.cap : 0) + row('After', n.cool.cap, 300, n.cool.cap, 1) + `<small>watts of heat it carries · CPU makes ${d.cpu ? d.cpu.tdp : '?'} W</small>`;
+  return '';
+}
+
+/* ---------- the parts list on screen: type a part any way you like, PC Advisor works out which one it is ---------- */
+/* does this part fit the parts already chosen? (socket, chipset, RAM type, built-in graphics) */
+function fitsNow(slot, p) {
+  const d = derive(B), { cpu, board, ram } = d;
+  if (slot === 'cpu') return !board || (p.sock === board.sock && board.ok.includes(p.gen));
+  if (slot === 'board') return (!cpu || (cpu.sock === p.sock && p.ok.includes(cpu.gen))) && (!ram || ram.type === p.ram);
+  if (slot === 'ram') return !board || p.type === board.ram;
+  if (slot === 'gpu') return p.id !== 'none' || !cpu || cpu.igpu;
+  return true;
+}
+
+/* guessing: compare the words and numbers people type with each part in the list */
+const norm = s => (s.toLowerCase().replace(/×/g, 'x')).replace(/terabytes?/g, 'tb').replace(/gigabytes?/g, 'gb');
+/* one wrong letter is forgiven in longer words: 'supr' = 'super' */
+const fuzzy1 = (a, b) => { if (a === b || Math.abs(a.length - b.length) > 1 || b.length < 4) return false; let i = 0, j = 0, d = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; } else { d++; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } if (d > 1) return false; } } return d + (a.length - i) + (b.length - j) <= 1; };
+const STOP = new Set(['w', 'gb', 'tb', 'mhz', 'mt', 'the', 'my', 'a', 'an', 'with', 'and', 'have', 'pc', 'power', 'supply']);
+/* rx6600 → rx 6600, rtx3060ti → rtx 3060 ti, 1050ti → 1050 ti */
+const words = s => norm(s).split(/[^a-z0-9]+/).flatMap(t => { let m = t.match(/^(rx|rtx|gtx|gt|arc)(\d{3,4})(ti|xt|s)?$/); if (m) return [m[1], m[2], m[3]]; m = t.match(/^(\d{3,4})(ti|xt)$/); if (m) return [m[1], m[2]]; m = t.match(/^(\d{3,4})w$/); if (m) return [m[1]]; m = t.match(/^[a-z]{1,4}(\d{3,5})[a-z0-9]{0,3}$/); return m ? [t, m[1]] : [t]; }).filter(t => t && !STOP.has(t));
+const VARIANT = /^(ti|super|xt|x3d|x|k|f|kf)$/, BRAND = new Set(['amd', 'intel', 'nvidia', 'geforce', 'radeon', 'core', 'ryzen', 'rtx', 'gtx', 'rx']);
+function nameScore(q, p) {
+  const it = words(p.name), qNum = q.some(t => /\d{2,}/.test(t));
+  let s = 0;
+  for (const t of q) {
+    const w = /\d/.test(t) ? (t.length < 2 ? .4 : 3) : BRAND.has(t) ? .6 : 1;
+    if (it.includes(t)) s += w;
+    else if (t.length >= 3 && it.some(x => x.length > t.length && x.startsWith(t))) s += w * .8;
+    else if (t.length >= 4 && !/\d/.test(t) && it.some(x => fuzzy1(t, x))) s += w * .5;   // a typo is forgiven in words, never in model numbers
+  }
+  /* model words the user did not type ("Ti", "Super", "X3D") count a little against a part */
+  for (const x of it) if (!q.some(t => t === x || (t.length >= 3 && x.startsWith(t)))) s -= VARIANT.test(x) ? .6 : !qNum ? 0 : /^\d+gb$/.test(x) ? .15 : /\d/.test(x) && x.length > 2 ? .3 : 0;
+  return s;
+}
+const num = (t, re) => { const m = t.match(re); return m ? parseFloat(m[1]) : null; };
+const near = (a, b, k) => Math.abs(Math.log2(a / b)) * k;
+/* extra points from what the text says about size, type or power */
+const EXTRA = {
+  cpu: () => 0, board: () => 0, gpu: () => 0,
+  ram(t, p) {
+    const type = /ddr5/.test(t) ? 'DDR5' : /ddr4/.test(t) ? 'DDR4' : null, kit = t.match(/(\d)\s*x\s*(\d+)/);
+    const ctx = /ddr|gb|ram|mhz|stick/.test(t);
+    const size = kit ? +kit[1] * +kit[2] : num(t, /(\d+)\s*gb/) || (ctx ? num(t, /\b(4|8|16|32|64)\b/) : null);
+    const sticks = kit ? +kit[1] : num(t, /(\d)\s*(?:sticks?|modules?|planks?)/) || (/single|one stick/.test(t) ? 1 : /dual|two sticks/.test(t) ? 2 : null);
+    const mt = ctx ? num(t, /\b(2133|2400|2666|3000|3200|3600|4800|5200|5600|6000|6400)\b/) : null;
+    let s = 0;
+    if (type) s += p.type === type ? 4 : -4;
+    if (size) s += 4 - Math.min(4, near(p.size, size, 3));
+    s += sticks ? (p.sticks === sticks ? 1.5 : -1.5) : p.sticks === 2 ? .3 : 0;
+    if (mt) s += 1.5 - Math.min(1.5, Math.abs(p.mt - mt) / 400);
+    return s;
+  },
+  sto(t, p) {
+    const type = /nvme|m\.?2|pcie/.test(t) ? 'nvme' : /hdd|hard|rpm/.test(t) ? 'hdd' : /ssd|sata/.test(t) ? 'ssd' : null;
+    const m = t.match(/(\d+(?:\.\d+)?)\s*(tb|gb)/), size = m ? parseFloat(m[1]) * (m[2] === 'tb' ? 1000 : 1) : /\btb\b/.test(t) ? 1000 : null;
+    let s = 0;
+    if (type === 'ssd') s += p.type !== 'hdd' ? 2.5 : -3;
+    else if (type) s += p.type === type ? 4 : -3;
+    if (size) s += 3 - Math.min(3, near(p.size, size, 2));
+    return s;
+  },
+  psu(t, p) {
+    const w = num(t, /\b(\d{3,4})\s*w\b/) || (/psu|power/.test(t) ? num(t, /\b(\d{3,4})\b/) : null);
+    const rating = /titanium/.test(t) ? 'Titanium' : /gold/.test(t) ? 'Gold' : /bronze/.test(t) ? 'Bronze' : /white/.test(t) ? 'White' : /generic|no ?name|cheap/.test(t) ? 'none' : null;
+    let s = 0;
+    if (w && w >= 200 && w <= 1600) s += 6 - Math.min(6, Math.abs(p.w - w) / 25);
+    if (rating) s += p.rating === rating ? 1.5 : -.5;
+    else if (p.rating === 'Gold') s += .4;
+    return s;
+  },
+  cool(t, p) {
+    const type = /stock|box|wraith|laminar/.test(t) ? 'stock' : /aio|water|liquid|360|280|240/.test(t) ? 'aio' : /dual/.test(t) ? 'dual' : /tower/.test(t) ? 'tower' : null;
+    const rad = num(t, /\b(120|240|280|360|420)\s*(mm)?\b/), radFit = rad && p.type === 'aio' ? (p.name.includes(String(rad)) ? 2 : -1) : 0;   // the radiator size of a liquid cooler
+    return (type ? (p.type === type ? 4 : type === 'tower' && p.type === 'dual' ? 2 : -2) : 0) + radFit;
+  }
+};
+const NO_GPU = /^(none|no|nothing|integrated|built ?in|igpu|onboard)\b|((no|without) (gpu|graphics|video))/;
+function guess(slot, text) {
+  const t = norm(text), q = words(text);
+  if (!q.length) return null;
+  if (slot === 'gpu' && NO_GPU.test(t.trim())) return { p: byId('gpu', 'none'), level: 'sure', s: 9 };
+  const list = DB[slot].filter(p => slot !== 'gpu' || p.id !== 'none');
+  const scored = list.map(p => ({ p, s: nameScore(q, p) * (slot === 'ram' ? .6 : 1) + EXTRA[slot](t, p) + (fitsNow(slot, p) ? .2 : 0) })).sort((a, b) => b.s - a.s || (b.p.year || 0) - (a.p.year || 0));
+  const [a, b] = scored;
+  if (!a || a.s < .9) return { p: null, level: 'none', s: a ? a.s : 0 };
+  return { p: a.p, level: a.s >= 2.2 && (!b || a.s - b.s >= .4) ? 'sure' : 'guess', s: a.s };
+}
+
+/* ---------- the 3D PC: WebGL with Three.js from a CDN; sizes are in centimetres ---------- */
+const ORDER = ['board', 'cpu', 'cool', 'ram', 'gpu', 'sto', 'psu'];
+const V3 = { ready: false, hover: null, ex: 0, exTo: 0, last: { changed: ORDER, finds: [] } };
+function render3D(changed, finds) {
+  V3.last = { changed: V3.ready ? changed : ORDER, finds };
+  if (V3.ready) V3.apply(changed, finds);
+}
+const LIBS = ['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js', 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js'];
+const loadScript = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('Could not load ' + src)); document.head.appendChild(s); });
+(async () => {
+  try {
+    for (let i = 0; i < LIBS.length; i++) { $('#v3msg').textContent = `Loading the 3D engine: file ${i + 1} of ${LIBS.length}…`; await loadScript(LIBS[i]); }
+    if (document.fonts) await document.fonts.ready;
+    init3D();
+  } catch (e) {
+    console.error(e);
+    $('#v3msg').textContent = 'The 3D model needs an internet connection to load. Everything else on the page works.';
+  }
+})();
+
+function init3D() {
+  const T = THREE, st = $('#stage'), cv = $('#gl');
+  const R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  R.setClearColor(0x000000, 0);
+  R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1;
+  R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+  const scene = new T.Scene();
+  const pm = new T.PMREMGenerator(R);
+  scene.environment = pm.fromScene(new T.RoomEnvironment(), 0.04).texture;
+  const cam = new T.PerspectiveCamera(32, 1, 1, 900);
+  const ctl = new T.OrbitControls(cam, cv);
+  const DESK_Y = 75, TARGET = new T.Vector3(0, DESK_Y + 24, 0), DIR = new T.Vector3(.55, .3, .78).normalize();
+  /* taken apart, the parts stand in front of the glass side, so the camera looks at them from the front of that side */
+  const DIR_EX = new T.Vector3(.22, .24, 1).normalize();
+  Object.assign(ctl, { enableDamping: true, dampingFactor: .08, enablePan: false, minDistance: 40, maxDistance: 500, maxPolarAngle: Math.PI * .52, autoRotate: false });
+  ctl.addEventListener('start', () => { ctl.autoRotate = false; V3.fly = null; if (V3.syncRot) V3.syncRot(); });
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  if (coarse) { ctl.enabled = false; cv.style.touchAction = 'pan-y'; }
+
+  /* materials and small helpers */
+  const M = (color, metalness = .3, roughness = .55, o = {}) => new T.MeshStandardMaterial({ color, metalness, roughness, envMapIntensity: .45, ...o });
+  const MAT = { black: M('#0e1012', .3, .62), panel: M('#08090a', .3, .85), dark: M('#16191c', .45, .5), alu: M('#c3c9ce', .9, .3), copper: M('#c7793a', 1, .28), pcb: M('#0f2a1d', .1, .75), slot: M('#0b0c0d', .1, .6), blade: M('#262c31', .2, .5), gpu: M('#181d21', .35, .5), tube: M('#141719', .2, .7) };
+  const ENV = { black: .3, panel: .25, dark: .4, alu: 1, copper: 1, pcb: .3, slot: .2, blade: .3, gpu: .55, tube: .3 };
+  Object.entries(MAT).forEach(([k, m]) => { m.userData.shared = true; m.envMapIntensity = ENV[k]; });
+  const mesh = (geo, mat, x = 0, y = 0, z = 0, parent) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; if (parent) parent.add(m); return m; };
+  const box = (w, h, d, mat, x, y, z, parent) => mesh(new T.BoxGeometry(w, h, d), mat, x, y, z, parent);
+  const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = R.capabilities.getMaxAnisotropy(); return t; };
+  const font = (g, size, weight = 700) => { g.font = `${weight} ${size}px "Chakra Petch", Inter, sans-serif`; };
+  /* a box with a picture on one face: 0 +x, 1 -x, 2 top, 3 bottom, 4 toward the glass, 5 back */
+  const faceBox = (w, h, d, mat, tex, face, x, y, z, parent) => { const mats = Array(6).fill(mat), fm = mat.clone(); fm.map = tex; fm.color = new T.Color('#ffffff'); mats[face] = fm; return mesh(new T.BoxGeometry(w, h, d), mats, x, y, z, parent); };
+  const glowTex = canvasTex(128, 128, g => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.3, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
+  const glow = (size, color, opacity) => { const m = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshBasicMaterial({ map: glowTex, color, transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false })); m.material.userData.keepMap = true; return m; };
+
+  /* a fan: frame, nine blades, hub and an RGB ring that glows */
+  function makeFan(size, rgb = true) {
+    const g = new T.Group(), s = size / 2, shp = new T.Shape();
+    shp.moveTo(-s, -s); shp.lineTo(s, -s); shp.lineTo(s, s); shp.lineTo(-s, s); shp.closePath();
+    const hole = new T.Path(); hole.absarc(0, 0, s * .93, 0, Math.PI * 2, true); shp.holes.push(hole);
+    mesh(new T.ExtrudeGeometry(shp, { depth: 2.4, bevelEnabled: false, curveSegments: 32 }), MAT.black, 0, 0, -1.2, g);
+    const blades = new T.Group(); blades.userData.fan = true; g.add(blades);
+    const bg = new T.BoxGeometry(s * .62, s * .38, .12);
+    for (let i = 0; i < 9; i++) { const p = new T.Group(); p.rotation.z = i / 9 * Math.PI * 2; const b = mesh(bg, MAT.blade, s * .56, 0, 0, p); b.rotation.x = .55; blades.add(p); }
+    mesh(new T.CylinderGeometry(s * .3, s * .3, 1.5, 24).rotateX(Math.PI / 2), MAT.dark, 0, 0, 0, g);
+    if (rgb) {
+      const rm = new T.MeshStandardMaterial({ color: '#050505', emissive: '#ffc861', emissiveIntensity: 1.1, roughness: .4, toneMapped: false });
+      const ring = mesh(new T.TorusGeometry(s * .93, .3, 8, 64), rm, 0, 0, 1.15, g); ring.userData.rgb = rm;
+      const gl = glow(size * 1.9, '#ffc861', .5); gl.position.z = 1.35; gl.userData.rgbGlow = true; g.add(gl);
+    }
+    return g;
+  }
+
+  /* just the PC, standing on a soft shadow in a grey studio: no table, books or plant */
+  let seed = 7;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const pcRoot = new T.Group(); pcRoot.position.y = DESK_Y; scene.add(pcRoot);
+  scene.add(new T.HemisphereLight('#e4e9ee', '#1a1c1f', .32));
+  const key = new T.DirectionalLight('#fff4e6', .82);
+  key.position.copy(TARGET).add(new T.Vector3(55, 130, 95)); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0006; key.shadow.radius = 4;
+  Object.assign(key.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 400 });
+  key.target.position.copy(TARGET); scene.add(key, key.target);
+  const rim = new T.DirectionalLight('#9fb8ff', .55); rim.position.set(-140, 120, -140); scene.add(rim);
+  const in1 = new T.PointLight('#ffc861', 1.1, 42, 2); in1.position.set(14, 24, 4);
+  const in2 = new T.PointLight('#4ef08a', .8, 38, 2); in2.position.set(-6, 40, 6);
+  pcRoot.add(in1, in2);
+  /* only the shadow of the floor is drawn, so the PC stands on something without a visible table */
+  const floor = new T.Mesh(new T.PlaneGeometry(300, 300), new T.ShadowMaterial({ opacity: .32 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = DESK_Y; floor.receiveShadow = true; scene.add(floor);
+
+  /* the case: 44 cm deep, 46 cm tall, 22 cm wide; the glass side faces you */
+  const CW = 44, CH = 46, CD = 22, Y0 = 1.6, CY = Y0 + CH / 2;
+  const caseG = new T.Group(); pcRoot.add(caseG);
+  /* mesh panels: real holes (alphaMap), so the fans behind them show through */
+  const holes = (rx, ry) => { const t = canvasTex(256, 256, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#000'; for (let y = 4, r = 0; y < 256; y += 9, r++) for (let x = r % 2 ? 8 : 3.5; x < 256; x += 9) { g.beginPath(); g.arc(x, y, 3.3, 0, 7); g.fill(); } }); t.encoding = T.LinearEncoding; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry); return M('#15181b', .45, .55, { alphaMap: t, alphaTest: .5, side: T.DoubleSide, envMapIntensity: .3 }); };
+  const bar = .9;
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => box(bar, CH, bar, MAT.black, sx * CW / 2, CY, sz * CD / 2, caseG));
+  [Y0, Y0 + CH].forEach(y => { [-1, 1].forEach(sz => box(CW, bar, bar, MAT.black, 0, y, sz * CD / 2, caseG)); [-1, 1].forEach(sx => box(bar, bar, CD, MAT.black, sx * CW / 2, y, 0, caseG)); });
+  box(CW, CH, .4, MAT.panel, 0, CY, -CD / 2 - .2, caseG);
+  box(CW, .4, CD, MAT.panel, 0, Y0 - .2, 0, caseG);
+  box(CW, .4, CD, holes(5, 2.5), 0, Y0 + CH + .2, 0, caseG);
+  box(.4, CH, CD, holes(2.5, 5), CW / 2 + .2, CY, 0, caseG);
+  box(.4, CH, CD, MAT.panel, -CW / 2 - .2, CY, 0, caseG);
+  [11, 25.5, 40].forEach(y => { const f = makeFan(14); f.rotation.y = -Math.PI / 2; f.position.set(CW / 2 - 1.5, Y0 + y - 1.5, 0); caseG.add(f); });
+  const rf = makeFan(12); rf.rotation.y = Math.PI / 2; rf.position.set(-CW / 2 + 1.5, 37.5, 3); caseG.add(rf);
+  for (let i = 0; i < 7; i++) box(.3, .9, 11, MAT.alu, -CW / 2 + .2, 26.5 - i * 2, -3.5, caseG);
+  [[-17, -8], [17, -8], [-17, 8], [17, 8]].forEach(([x, z]) => box(4, 1.2, 3, MAT.black, x, .6, z, caseG));
+  const glassMat = new T.MeshPhysicalMaterial({ color: '#cfe3da', metalness: 0, roughness: .04, transparent: true, opacity: .07, envMapIntensity: .8, depthWrite: false });
+  const glass = mesh(new T.BoxGeometry(CW - .2, CH - .2, .3), glassMat, 0, CY, CD / 2 + .15, caseG);
+  glass.castShadow = false; glass.renderOrder = 10;
+
+  /* the parts; positions follow a real ATX layout */
+  const SOCK = [-8, 36], SLOT_Y = 26.5, BZ = -10.2;   // CPU socket, first PCIe slot, motherboard plane
+  const short = n => n.replace(/^(AMD|Intel|NVIDIA) /, '').replace(/^(GeForce|Radeon|Core) /, '');
+  const BUILD = {
+    board(p) {
+      const g = new T.Group(), px = x => (x + 20) * 20, py = y => (43.45 - y) * 20;
+      const tex = canvasTex(488, 610, (c, w, h) => {
+        c.fillStyle = '#0f2a1d'; c.fillRect(0, 0, w, h);
+        let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+        c.strokeStyle = 'rgba(201,138,46,.35)'; c.lineWidth = 1.5;
+        for (let i = 0; i < 90; i++) { const x = rnd() * w, y = rnd() * h, l = 20 + rnd() * 120; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (rnd() < .5 ? l : 0), y + (rnd() < .5 ? 0 : l)); c.stroke(); }
+        c.fillStyle = 'rgba(255,200,97,.55)'; for (let i = 0; i < 160; i++) { c.beginPath(); c.arc(rnd() * w, rnd() * h, 2, 0, 7); c.fill(); }
+        c.strokeStyle = 'rgba(243,239,227,.8)'; c.lineWidth = 3; c.strokeRect(px(SOCK[0] - 3), py(SOCK[1] + 3), 120, 120);
+        c.fillStyle = '#f3efe3'; font(c, 22); c.fillText(p.sock, px(SOCK[0] - 2.6), py(SOCK[1] - 4.2));
+        font(c, 20); c.fillText(p.ram, px(-.2), py(28.3));
+        font(c, 26); c.fillText(p.name.replace(/^(MSI|ASUS|Gigabyte) /, ''), 18, h - 22);
+      });
+      faceBox(24.4, 30.5, .16, MAT.pcb, tex, 4, -7.8, 28.2, BZ, g);
+      box(5.6, 5.6, .35, MAT.alu, SOCK[0], SOCK[1], BZ + .25, g);
+      box(2.2, 10, 2.2, MAT.dark, -12.7, 36.5, BZ + 1.2, g);
+      box(10, 2.2, 2.2, MAT.dark, -8, 41.6, BZ + 1.2, g);
+      const io = canvasTex(160, 400, (c, w, h) => { c.fillStyle = '#1d2226'; c.fillRect(0, 0, w, h); c.save(); c.translate(w / 2 + 14, h - 20); c.rotate(-Math.PI / 2); c.fillStyle = '#ffc861'; font(c, 34); c.fillText(p.name.split(' ')[1] || 'ATX', 0, 0); c.restore(); });
+      faceBox(3.2, 10, 3.6, MAT.dark, io, 4, -18.3, 37.6, BZ + 1.9, g);
+      [.4, 1.35, 2.3, 3.25].forEach(x => box(.7, 13.3, .8, MAT.slot, x, SOCK[1], BZ + .5, g));
+      box(9, .8, .9, MAT.alu, -14.5, SLOT_Y, BZ + .55, g);
+      box(2.5, .8, .8, MAT.slot, -17.2, 22, BZ + .5, g);
+      box(1.6, 5.2, 1.2, MAT.slot, 3.6, 28, BZ + .7, g);
+      const chip = canvasTex(200, 200, (c, w, h) => { c.fillStyle = '#1d2226'; c.fillRect(0, 0, w, h); c.strokeStyle = '#c98a2e'; c.lineWidth = 6; c.strokeRect(14, 14, w - 28, h - 28); c.fillStyle = '#f3efe3'; font(c, 40); c.fillText(p.name.match(/[ABHXZ]\d{3}[A-Z]?/)?.[0] || 'PCH', 34, 118); });
+      faceBox(5, 5, 1.2, MAT.dark, chip, 4, -1.5, 18, BZ + .7, g);
+      return g;
+    },
+    cpu(p) {
+      const g = new T.Group();
+      const t = canvasTex(200, 200, (c, w, h) => { c.fillStyle = '#c3c9ce'; c.fillRect(0, 0, w, h); c.fillStyle = '#121517'; font(c, 46); c.fillText(/^AM\d/.test(p.sock) || /^(amd|ryzen)/i.test(p.name) ? 'AMD' : 'intel', 30, 90); font(c, 22, 600); c.fillText(short(p.name).replace(/^Ryzen \d /, 'RYZEN '), 30, 132); });
+      faceBox(4, 4, .45, MAT.alu, t, 4, SOCK[0], SOCK[1], BZ + .65, g);
+      return g;
+    },
+    cool(p) {
+      const g = new T.Group(), [x, y] = SOCK;
+      if (p.type === 'stock') {
+        box(7.6, 7.6, 1.4, MAT.dark, x, y, BZ + 1.6, g);
+        const f = makeFan(7.4, false); f.position.set(x, y, BZ + 3.6); g.add(f);
+        return g;
+      }
+      if (p.type === 'aio') {
+        const pump = mesh(new T.CylinderGeometry(3.3, 3.3, 2.4, 40).rotateX(Math.PI / 2), MAT.dark, x, y, BZ + 2.1, g);
+        const rm = new T.MeshStandardMaterial({ color: '#050505', emissive: '#4ef08a', emissiveIntensity: 1.1, toneMapped: false });
+        const ring = mesh(new T.TorusGeometry(2.7, .22, 8, 48), rm, x, y, BZ + 3.35, g); ring.userData.rgb = rm;
+        const gl = glow(10, '#4ef08a', .5); gl.position.set(x, y, BZ + 3.45); gl.userData.rgbGlow = true; g.add(gl);
+        const rad = canvasTex(512, 64, c => { c.fillStyle = '#23292d'; c.fillRect(0, 0, 512, 64); c.fillStyle = '#121416'; for (let i = 0; i < 512; i += 5) c.fillRect(i, 6, 2, 52); });
+        faceBox(36, 2.7, 12, MAT.dark, rad, 4, 0, 45.4, .8, g);
+        [-12, 0, 12].forEach(fx => { const f = makeFan(11.6); f.rotation.x = Math.PI / 2; f.position.set(fx, 42.8, .8); g.add(f); });
+        [-1.2, 1.2].forEach(dz => { const c = new T.CatmullRomCurve3([new T.Vector3(x - 2.6, y + 1.2, BZ + 2.4 + dz), new T.Vector3(x - 6, y + 5, BZ + 6 + dz), new T.Vector3(-16.5, 44, 1 + dz)]); mesh(new T.TubeGeometry(c, 24, .45, 10), MAT.tube, 0, 0, 0, g); });
+        return g;
+      }
+      const wx = p.type === 'dual' ? 11 : 5, zc = BZ + 8.6;
+      box(4.6, 4.6, 1.6, MAT.copper, x, y, BZ + 1.3, g);
+      const fin = new T.BoxGeometry(.08, 15, 13);
+      for (let i = 0, n = Math.round(wx / .22); i < n; i++) mesh(fin, MAT.alu, x - wx / 2 + i * wx / n, y + 1, zc, g);
+      box(wx + .3, .6, 13.3, MAT.dark, x, y + 8.8, zc, g);
+      [-1.4, -.5, .4, 1.3].forEach(dx => { const c = new T.CatmullRomCurve3([new T.Vector3(x + dx, y, BZ + 2), new T.Vector3(x + dx, y - 5.4, zc - 3), new T.Vector3(x + dx, y - 6.2, zc), new T.Vector3(x + dx, y + 8, zc)]); mesh(new T.TubeGeometry(c, 30, .3, 8), MAT.copper, 0, 0, 0, g); });
+      const f = makeFan(12); f.rotation.y = Math.PI / 2; f.position.set(x + wx / 2 + 1.3, y + 1, zc); g.add(f);
+      return g;
+    },
+    ram(p) {
+      const g = new T.Group(), xs = [.4, 1.35, 2.3, 3.25], used = p.sticks === 1 ? [1] : [1, 3];
+      const mat = M(p.type === 'DDR5' ? '#2a2f36' : '#1a1d20', .65, .35);
+      used.forEach(i => {
+        box(.72, 13.3, 3.4, mat, xs[i], SOCK[1], BZ + 2.4, g);
+        if (p.rgb) { const rm = new T.MeshStandardMaterial({ color: '#050505', emissive: '#ffc861', emissiveIntensity: 1.1, toneMapped: false }); const l = box(.5, 13, .5, rm, xs[i], SOCK[1], BZ + 4.3, g); l.userData.rgb = rm; }
+        else box(.76, 13.3, .3, MAT.copper, xs[i], SOCK[1], BZ + 4.2, g);
+      });
+      return g;
+    },
+    gpu(p) {
+      const g = new T.Group();
+      if (p.id === 'none') return g;
+      const L = p.g < 40 ? 20 : p.g < 90 ? 26 : 31, Tk = p.tbp < 150 ? 3.8 : p.tbp < 250 ? 4.6 : 6.2, Hz = 12;
+      const cx = -20 + L / 2, cy = SLOT_Y - .4 - Tk / 2, cz = BZ + .9 + Hz / 2;
+      const side = canvasTex(1024, 160, (c, w, h) => { c.fillStyle = '#1f2529'; c.fillRect(0, 0, w, h); c.fillStyle = '#9ba2a9'; font(c, 64); c.fillText(short(p.name).toUpperCase(), 40, 100); c.fillStyle = '#ffc861'; c.fillRect(0, h - 14, w, 14); });
+      faceBox(L, Tk, Hz, MAT.gpu, side, 4, cx, cy, cz, g);
+      box(L, .25, Hz, MAT.black, cx, cy + Tk / 2 + .13, cz, g);
+      box(.2, Tk + 1.2, Hz + .6, MAT.alu, -20.2, cy, cz, g);
+      box(1.8, .8, 1.1, MAT.slot, -20 + L - 5, cy + Tk / 2 + .5, cz + Hz / 2 - 1.5, g);
+      if (p.g >= 60) { const rm = new T.MeshStandardMaterial({ color: '#050505', emissive: '#ffc861', emissiveIntensity: 1.1, toneMapped: false }); const l = box(L * .55, .35, .3, rm, cx - L * .1, cy - Tk / 2 + .6, cz + Hz / 2 + .16, g); l.userData.rgb = rm; }
+      const n = L >= 31 || (L >= 26 && p.tbp >= 200) ? 3 : 2, size = Math.min(9.6, (L - 2) / n - .5);
+      for (let i = 0; i < n; i++) { const f = makeFan(size, p.g >= 60); f.rotation.x = Math.PI / 2; f.position.set(-20 + (L / n) * (i + .5), cy - Tk / 2 - 1.25, cz); g.add(f); }
+      return g;
+    },
+    sto(p) {
+      const g = new T.Group(), name = short(p.name).replace(/\s*\(.*\)/, '');
+      const lab = (w, h, bg, fg, big) => canvasTex(w, h, (c) => { c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = fg; font(c, big); c.fillText(name, 18, h * .45); font(c, big * .6, 600); c.fillText(STYPE[p.type], 18, h * .8); });
+      if (p.type === 'nvme') {
+        box(8, 2.2, .15, MAT.pcb, -9, 19.5, BZ + .2, g);
+        faceBox(6.4, 1.9, .3, MAT.dark, lab(512, 150, '#121517', '#f3efe3', 44), 4, -9.3, 19.5, BZ + .45, g);
+      } else if (p.type === 'sata') faceBox(10, .7, 7, MAT.dark, lab(512, 360, '#2f3438', '#f3efe3', 60), 2, 9, Y0 + .4, 4, g);
+      else faceBox(14.7, 2.6, 10.2, M('#9ba2a9', .75, .35), lab(512, 360, '#9ba2a9', '#121517', 58), 2, 8, Y0 + 1.3, 3, g);
+      return g;
+    },
+    psu(p) {
+      const g = new T.Group();
+      const t = canvasTex(512, 300, (c, w, h) => { c.fillStyle = '#15191c'; c.fillRect(0, 0, w, h); c.fillStyle = '#f3efe3'; font(c, 92); c.fillText(p.w + ' W', 30, 120); c.fillStyle = p.rating === 'none' ? '#a9b4ad' : '#ffc861'; font(c, 40, 600); c.fillText(p.rating === 'none' ? 'no 80 Plus rating' : '80 PLUS ' + p.rating.toUpperCase(), 30, 190); c.fillStyle = '#a9b4ad'; font(c, 30, 500); c.fillText(p.name.replace(/\s*\(.*\)/, ''), 30, 255); });
+      faceBox(15, 8.6, 14, M('#0e1113', .25, .72), t, 4, -13.5, Y0 + 4.5, 0, g);
+      return g;
+    }
+  };
+  const SPOT = { board: [24.4, 30.5, .3, -7.8, 28.2, BZ], cpu: [4, 4, .5, SOCK[0], SOCK[1], BZ + .6], cool: [7.6, 7.6, 4, SOCK[0], SOCK[1], BZ + 2.5], ram: [3.6, 13.3, 3.4, 1.8, SOCK[1], BZ + 2.4], gpu: [26, 4.6, 12, -7, 23.6, -3.3], sto: [8, 2.2, .4, -9, 19.5, BZ + .3], psu: [15, 8.6, 14, -13.5, Y0 + 4.5, 0] };
+  function ghostOf(s) {
+    const [w, h, d, x, y, z] = SPOT[s], l = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(w, h, d)), new T.LineDashedMaterial({ color: '#f3efe3', dashSize: .7, gapSize: .5, transparent: true, opacity: .45 }));
+    l.computeLineDistances(); l.position.set(x, y, z); return l;
+  }
+  function dispose(o) {
+    o.traverse(n => {
+      if (n.geometry) n.geometry.dispose();
+      [].concat(n.material || []).forEach(m => { if (m.userData.shared) return; if (m.map && !m.userData.keepMap) m.map.dispose(); m.dispose(); });
+    });
+  }
+
+  /* one group per slot: it drops in when the part changes, moves out in the exploded view and gets an outline */
+  /* taken apart, the parts stand in front of the case like on a display board, all facing you: the motherboard on the left,
+     the other parts in rows on the right. Each part keeps a gap around it, so none of them touch each other or the case. */
+  const LAYOUT = [[['board']], [['cpu', 'cool', 'ram'], ['gpu'], ['psu', 'sto']]], GAP = 4, FRONT = CD / 2 + 3;
+  const tv = new T.Vector3(), rv = new T.Vector3(), tb = new T.Box3();
+  /* taken apart, the empty case fades away so the parts stand on their own: it gets its own copies of
+     the materials it shares with the parts (black, dark), so only the case fades */
+  const caseMats = new Map();
+  caseG.traverse(n => {
+    if (!n.isMesh || n === glass) return;
+    if (!caseMats.has(n.material)) { const m = n.material.clone(); caseMats.set(n.material, { m, op: m.opacity, tr: m.transparent, dw: m.depthWrite }); }
+    const c = caseMats.get(n.material).m;
+    if (n.userData.rgb === n.material) n.userData.rgb = c;
+    n.material = c;
+  });
+  function fadeCase(k) {
+    caseG.visible = k > .01;
+    caseMats.forEach(x => { x.m.transparent = x.tr || k < .999; x.m.opacity = x.op * k; x.m.depthWrite = x.dw && k > .6; });
+  }
+  /* the size of the part itself: the soft glow around fans and RGB does not count */
+  function solidBox(o) {
+    const b = new T.Box3(); o.updateMatrixWorld(true);
+    o.traverse(n => {
+      if (!n.isMesh || !n.geometry || n.material.blending === T.AdditiveBlending) return;
+      if (!n.geometry.boundingBox) n.geometry.computeBoundingBox();
+      b.union(tb.copy(n.geometry.boundingBox).applyMatrix4(n.matrixWorld));
+    });
+    return b;
+  }
+  /* where each part goes when taken apart (P.to, the middle of the part), worked out again whenever a part changes */
+  function layOut() {
+    ORDER.forEach(s => { parts[s].to = null; });
+    const cols = LAYOUT.map(col => {
+      const rows = col.map(row => {
+        const ps = row.map(s => parts[s]).filter(P => P.sb);
+        ps.forEach(P => { const z = P.sb.getSize(new T.Vector3()); P.dim = P.rot ? new T.Vector3(z.x, z.z, z.y) : z; });
+        return { ps, w: ps.reduce((a, P) => a + P.dim.x, 0) + GAP * (ps.length - 1), h: Math.max(0, ...ps.map(P => P.dim.y)) };
+      }).filter(r => r.ps.length);
+      return { rows, w: Math.max(0, ...rows.map(r => r.w)), h: rows.reduce((a, r) => a + r.h, 0) + GAP * (rows.length - 1) };
+    }).filter(c => c.rows.length);
+    if (!cols.length) { V3.lay = null; return; }
+    const W = cols.reduce((a, c) => a + c.w, 0) + GAP * 1.5 * (cols.length - 1), H = Math.max(...cols.map(c => c.h)), mid = Math.max(Y0 + 2 + H / 2, CY);
+    let x = -W / 2, deep = 0;
+    cols.forEach(c => {
+      let y = mid + c.h / 2;
+      c.rows.forEach(r => {
+        let rx = x + (c.w - r.w) / 2;
+        r.ps.forEach(P => { P.to = new T.Vector3(rx + P.dim.x / 2, y - r.h / 2, FRONT + P.dim.z / 2); rx += P.dim.x + GAP; deep = Math.max(deep, P.dim.z); });
+        y -= r.h + GAP;
+      });
+      x += c.w + GAP * 1.5;
+    });
+    ORDER.forEach(s => { if (parts[s].to) parts[s].to.z = FRONT + deep / 2; });   // all parts in one line, thin ones not pushed to the back
+    V3.lay = { c: new T.Vector3(0, mid, FRONT + deep / 2), w: W, h: H };
+  }
+  const parts = {}; V3.parts = parts;
+  ORDER.forEach(s => { const g = new T.Group(); g.userData.slot = s; pcRoot.add(g); parts[s] = { g, key: null, state: '', out: null, fill: null, drop: null }; });
+  let fans = [], rgbs = [], glows = [];
+  V3.apply = (changed, finds) => {
+    const bad = new Set(finds.map(f => f.part));
+    ORDER.forEach((s, i) => {
+      const p = B[s] ? byId(s, B[s]) : null, key = p ? p.id : '-', P = parts[s];
+      if (P.key !== key) {
+        P.key = key;
+        P.g.children.slice().forEach(ch => { P.g.remove(ch); dispose(ch); });
+        P.g.position.set(0, 0, 0); P.g.rotation.set(0, 0, 0); P.g.updateMatrixWorld(true);
+        const built = p ? BUILD[s](p) : ghostOf(s);
+        P.g.add(built); P.out = P.fill = P.sb = null;
+        if (p && built.children.length) {
+          const b = solidBox(built), size = b.getSize(new T.Vector3()).addScalar(.8), c = P.g.worldToLocal(b.getCenter(new T.Vector3()));
+          P.out = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(size.x, size.y, size.z)), new T.LineBasicMaterial({ color: '#ffc861', transparent: true, depthTest: false, toneMapped: false }));
+          P.out.position.copy(c); P.out.renderOrder = 20; P.out.visible = false; P.g.add(P.out);
+          P.fill = new T.Mesh(new T.BoxGeometry(size.x, size.y, size.z), new T.MeshBasicMaterial({ color: '#ff5a6a', transparent: true, opacity: .1, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false }));
+          P.fill.position.copy(c); P.fill.renderOrder = 19; P.fill.visible = false; P.g.add(P.fill);
+          P.sb = b.clone().translate(pcRoot.position.clone().negate()); P.c = P.sb.getCenter(new T.Vector3());
+          const sz = P.sb.getSize(new T.Vector3()); P.rot = s === 'sto' && sz.y < 3 && sz.z > 5 ? Math.PI / 2 : 0;
+          P.drop = { t0: performance.now() + (changed.length > 1 ? i * 150 : 0), dur: reduce() ? 0 : 950 };
+        } else P.drop = null;
+      }
+      P.state = !p ? '' : changed.includes(s) && changed.length < 4 ? 'new' : bad.has(s) ? 'bad' : '';
+    });
+    fans = []; rgbs = []; glows = [];
+    scene.traverse(o => { if (o.userData.fan) fans.push(o); if (o.userData.rgb) rgbs.push(o.userData.rgb); if (o.userData.rgbGlow) glows.push(o.material); });
+    layOut();
+    clearTimeout(V3.t);
+    if (ORDER.some(s => parts[s].state === 'new')) V3.t = setTimeout(() => ORDER.forEach(s => { if (parts[s].state === 'new') parts[s].state = bad.has(s) ? 'bad' : ''; }), 2600);
+  };
+
+  /* camera: the PC sits in the free part of the screen, between the glass panels */
+  let free = { cx: 0, cy: 0, w: 1, h: 1 };
+  const overlay = id => { const el = $(id); return el && el.offsetWidth && getComputedStyle(el).position === 'absolute' ? el.getBoundingClientRect() : null; };
+  function size() {
+    const r = st.getBoundingClientRect(), W = r.width, H = r.height;
+    if (!W || !H) return;
+    let rt = W, t = 0, b = H;
+    const side = overlay('#side'), top = overlay('#hudTop'), inp = overlay('#hudInput');
+    if (side) rt = Math.min(rt, side.left - r.left - 10);
+    if (top) t = Math.max(t, top.bottom - r.top);
+    if (inp) b = Math.min(b, inp.top - r.top + 40);
+    free = { cx: rt / 2, cy: (t + b) / 2, w: Math.max(160, rt), h: Math.max(160, b - t) };
+    R.setSize(W, H, false);
+    /* a wider virtual view, cut so its centre lands in the middle of the free area */
+    const dx = free.cx - W / 2, dy = free.cy - H / 2, fw = W + 2 * Math.abs(dx), fh = H + 2 * Math.abs(dy);
+    cam.aspect = fw / fh;
+    cam.setViewOffset(fw, fh, dx > 0 ? 0 : -2 * dx, dy > 0 ? 0 : -2 * dy, W, H);
+    cam.updateProjectionMatrix();
+    V3.fh = fh;
+  }
+  function homeView() {
+    const k = 2 * Math.tan(16 * Math.PI / 180), d = Math.min(450, Math.max(80, Math.max(70 * V3.fh / free.h, 76 * V3.fh / free.w) / k));
+    return { pos: TARGET.clone().addScaledVector(DIR, d), tgt: TARGET.clone() };
+  }
+  const ro = new ResizeObserver(() => size()); ro.observe(st); size();
+  { const h0 = homeView(); cam.position.copy(h0.pos); ctl.target.copy(h0.tgt); ctl.update(); }
+  V3.relayout = size;
+  V3.syncRot = () => {};
+  /* the one button: take the parts apart (each with its label) or put them back together */
+  const exBtn = $('#explode');
+  /* the camera fits the laid-out parts, with room above them for their labels */
+  function exView() {
+    const L = V3.lay || { c: new T.Vector3(0, CY, 0), w: CW, h: CH }, tgt = L.c.clone().add(pcRoot.position);
+    const k = 2 * Math.tan(16 * Math.PI / 180), d = Math.min(450, Math.max(60, Math.max((L.h + 26) * V3.fh / free.h, (L.w + 22) * V3.fh / free.w) / k));
+    return { pos: tgt.clone().addScaledVector(DIR_EX, d), tgt };
+  }
+  V3.setExplode = on => {
+    if (V3.camOk) V3.camOk();
+    V3.exTo = on ? 1 : 0; size(); V3.fly = on ? exView() : homeView();
+    exBtn.setAttribute('aria-pressed', on); exBtn.querySelector('span').textContent = on ? 'Put together' : 'Take apart';
+  };
+  exBtn.addEventListener('click', () => V3.setExplode(!V3.exTo));
+  /* fly the camera to one part */
+  V3.focus = s => {
+    if (V3.camOk && !V3.camOk()) return;
+    if (s === 'case') { V3.fly = homeView(); ctl.autoRotate = false; V3.syncRot(); return; }
+    const P = parts[s]; if (!P || !P.out) return;
+    const c = P.out.getWorldPosition(new T.Vector3()), dir = cam.position.clone().sub(ctl.target).normalize();
+    size();
+    const m = new T.Box3().setFromObject(P.out).getSize(new T.Vector3()).length(), k = 2 * Math.tan(16 * Math.PI / 180);
+    const d = Math.min(300, Math.max(50, m * 2.8 * V3.fh / Math.min(free.w, free.h) / k));
+    if (!V3.exTo) c.lerp(TARGET, .45);   // put together: look between the part and the middle of the case, so the PC stays in view
+    V3.fly = { tgt: c, pos: c.clone().addScaledVector(dir, d) };
+    ctl.autoRotate = false; V3.syncRot();
+  };
+  const spin = $('#spin');
+  if (coarse && spin) { spin.hidden = false; spin.addEventListener('click', () => { ctl.enabled = !ctl.enabled; cv.style.touchAction = ctl.enabled ? 'none' : 'pan-y'; spin.setAttribute('aria-pressed', ctl.enabled); }); }
+  V3.syncRot();
+
+  /* the assistants point at a part: a lasting outline on it (no floating name tag) */
+  pcRoot.updateMatrixWorld(true);
+  const cbox = new T.Box3().setFromObject(caseG), csz = cbox.getSize(new T.Vector3()).addScalar(1.2), cmid = pcRoot.worldToLocal(cbox.getCenter(new T.Vector3()));
+  const caseOut = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(csz.x, csz.y, csz.z)), new T.LineBasicMaterial({ color: '#ffc861', transparent: true, depthTest: false, toneMapped: false }));
+  caseOut.position.copy(cmid); caseOut.renderOrder = 20; caseOut.visible = false; pcRoot.add(caseOut);
+  /* the slide with the 3D model can be hidden while it loads: once it shows, size it and put the camera back on the PC */
+  V3.home = () => {
+    size();
+    if (!(V3.fh > 0)) return;
+    const h = homeView(); cam.position.copy(h.pos); ctl.target.copy(h.tgt); ctl.update(); V3.fly = null;
+  };
+  V3.home();
+  /* a camera measured while hidden has no position yet: put it on the PC before flying anywhere */
+  /* after new parts go in, show the whole PC (or the parts laid out, if it is taken apart) */
+  V3.toHome = () => { clearTimeout(V3.peekT); if (V3.camOk()) { size(); V3.fly = V3.exTo ? exView() : homeView(); } };
+  V3.camOk = () => { if (!Number.isFinite(cam.position.x) || !Number.isFinite(ctl.target.x)) V3.home(); return Number.isFinite(cam.position.x); };
+  V3.spot = (slot, title, kind) => { V3.mark = slot ? { slot, kind: kind || 'hl' } : null; };
+  /* one small part on its own (a CPU, RAM, an SSD) is hard to see in the whole case:
+     the camera comes close while it drops in, then goes back to the whole PC */
+  V3.peek = s => {
+    const P = s && parts[s];
+    if (!P || !P.sb || !V3.camOk()) return V3.toHome();
+    const m = P.sb.getSize(new T.Vector3()).length();
+    if (m > 16) return V3.toHome();
+    size();
+    const home = V3.exTo ? exView() : homeView(), dir = home.pos.clone().sub(home.tgt).normalize();
+    const c = (V3.exTo && P.to ? P.to : P.c).clone().add(pcRoot.position);
+    V3.fly = { tgt: c, pos: c.clone().addScaledVector(dir, Math.max(36, m * 3)) };
+    clearTimeout(V3.peekT); V3.peekT = setTimeout(V3.toHome, 2600);
+  };
+  ctl.addEventListener('start', () => clearTimeout(V3.peekT));   // you moved the camera yourself: it stays where you put it
+
+  /* hover shows the part and its name; a click flies the camera to it */
+  const ray = new T.Raycaster(), ptr = new T.Vector2(), tip = $('#tip');
+  const slotAt = e => {
+    const r = cv.getBoundingClientRect(); ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(ptr, cam);
+    const hit = ray.intersectObjects(ORDER.map(s => parts[s].g), true).find(h => h.object.visible && h.object.type !== 'LineSegments' || h.object.material?.isLineDashedMaterial);
+    let o = hit && hit.object; while (o && !o.userData.slot) o = o.parent;
+    return o ? o.userData.slot : null;
+  };
+  let down = null;
+  cv.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch') return;
+    const s = slotAt(e); V3.hover = s;
+    $$('.bi').forEach(r => r.classList.toggle('hl', r.dataset.slot === s));
+    if (!s) { tip.hidden = true; cv.style.cursor = 'grab'; return; }
+    const p = B[s] ? byId(s, B[s]) : null, r = st.getBoundingClientRect();
+    tip.innerHTML = `<b>${esc(SNAME[s])}</b>${esc(p ? p.name : 'Not in the model yet: name it in the Part finder chat')}`;
+    tip.hidden = false; tip.style.left = Math.min(r.width - 230, e.clientX - r.left + 14) + 'px'; tip.style.top = (e.clientY - r.top + 14) + 'px';
+    cv.style.cursor = 'pointer';
+  });
+  cv.addEventListener('pointerleave', () => { V3.hover = null; tip.hidden = true; $$('.bi.hl').forEach(r => r.classList.remove('hl')); });
+  cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  cv.addEventListener('pointerup', e => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 500) { down = null; return; }
+    down = null;
+    const s = slotAt(e);
+    if (s) { spotSlot(s); if (V3.focus) V3.focus(s); }
+  });
+
+  /* the render loop: drop-in, exploded view, outlines, spinning fans and RGB */
+  let visible = true, last = performance.now();
+  const io = new IntersectionObserver(e => { visible = e[0].isIntersecting; }); io.observe(st);
+  const ease = k => 1 - (1 - k) ** 3;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!visible) { last = now; return; }
+    const dt = Math.min(50, now - last); last = now;
+    V3.ex += (V3.exTo - V3.ex) * Math.min(1, dt / 160);
+    glassMat.opacity = .07 * (1 - V3.ex); glass.visible = V3.ex < .98;
+    fadeCase(Math.max(0, 1 - V3.ex * 1.4));   // gone a little after the parts are halfway out
+    ORDER.forEach(s => {
+      const P = parts[s], e = V3.ex;
+      let drop = 0;
+      if (P.drop) { const k = P.drop.dur ? Math.min(1, Math.max(0, (now - P.drop.t0) / P.drop.dur)) : 1; drop = (1 - ease(k)) * 45; P.g.visible = now >= P.drop.t0 || !P.drop.dur; if (k >= 1) P.drop = null; }
+      if (P.to) {
+        P.g.rotation.x = P.rot * e;
+        tv.copy(P.c).lerp(P.to, e).sub(rv.copy(P.c).applyEuler(P.g.rotation));
+        P.g.position.set(tv.x, tv.y + drop, tv.z);
+      } else { P.g.rotation.x = 0; P.g.position.set(0, drop, 0); if (!P.out) P.g.visible = e < .5; }   // the dashed outlines of empty slots hide while taken apart
+      if (P.out) {
+        const stt = V3.hover === s ? 'hl' : V3.mark && V3.mark.slot === s ? V3.mark.kind : V3.verdict ? (V3.verdict.bad.has(s) ? 'bad' : 'ok') : P.state;
+        P.out.visible = !!stt;
+        P.out.material.color.set(({ bad: '#ff5a6a', ok: '#3ddc84' })[stt] || '#ffc861');
+        P.out.material.opacity = stt === 'bad' && !reduce() ? .55 + .4 * Math.sin(now / 240) : .95;
+        P.fill.visible = !!stt; P.fill.material.color.set(({ bad: '#ff5a6a', ok: '#3ddc84' })[stt] || '#ffc861');
+        P.fill.material.opacity = stt === 'bad' ? (reduce() ? .3 : .26 + .1 * Math.sin(now / 240)) : stt === 'ok' ? .13 : stt === 'new' ? .12 : .06;
+      }
+    });
+    caseOut.visible = !!V3.mark && V3.mark.slot === 'case' || !!V3.verdict && V3.verdict.bad.has('case'); caseOut.material.color.set(V3.mark && V3.mark.kind === 'bad' || V3.verdict ? '#ff5a6a' : '#ffc861');
+    if (!reduce()) {
+      fans.forEach(f => { f.rotation.z += dt * .011; });
+      rgbs.forEach((m, i) => m.emissive.setHSL((now * .00004 + i * .06) % 1, .9, .52));
+      glows.forEach((m, i) => m.color.setHSL((now * .00004 + i * .06) % 1, .9, .52));
+      in1.color.setHSL((now * .00004) % 1, .8, .6); in2.color.setHSL((now * .00004 + .3) % 1, .8, .6);
+    }
+    if (V3.fly) { const k = Math.min(1, dt / 220); ctl.target.lerp(V3.fly.tgt, k); cam.position.lerp(V3.fly.pos, k); if (cam.position.distanceTo(V3.fly.pos) < .2 && ctl.target.distanceTo(V3.fly.tgt) < .2) V3.fly = null; }
+    ctl.update();
+    R.render(scene, cam);
+  }
+  V3.ready = true;
+  $('#v3msg').hidden = true;
+  V3.apply(ORDER, V3.last.finds);
+  requestAnimationFrame(frame);
+}
+
+const CAT = { cpu: ['CPU', '#22d3ee'], gpu: ['GPU', '#4ade80'], board: ['MB', '#94a3b8'], ram: ['RAM', '#e879f9'], sto: ['SSD', '#facc15'], psu: ['PSU', '#fb923c'], cool: ['COOL', '#a3e635'] };
+const ICON = {
+  gpu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="10" rx="2"/><circle cx="8" cy="12" r="2.4"/><circle cx="16" cy="12" r="2.4"/></svg>',
+  cpu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg>',
+  ram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M6 16v2.5M10 16v2.5M14 16v2.5M18 16v2.5M6 8V5.5M10 8V5.5M14 8V5.5M18 8V5.5"/></svg>',
+  sto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="8" width="16" height="8" rx="1.5"/><circle cx="8.5" cy="12" r="1.4"/><path d="M13 10.5h5M13 13.5h5"/></svg>',
+  psu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M13 7l-4.5 6H12l-1.5 4 5-6.5H12z" fill="currentColor" stroke="none"/></svg>',
+  cool: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 2-6 5-6M14 12c4 0 6 2 6 5M12 14c0 4-2 6-5 6M10 12c-4 0-6-2-6-5"/></svg>',
+  board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="18" rx="1.5"/><rect x="8" y="6" width="5" height="5"/><path d="M16 6v3M16 12v.5M8 14.5h8M8 17.5h5"/></svg>'
+};
+/* words that tell which part a piece of the sentence is about (English names and slang) */
+const CATKW = {
+  gpu: /\bgpu|rtx|gtx|radeon|geforce|nvidia|\brx ?\d|vram|\barc\b/,
+  cpu: /\bcpu|intel|ryzen|\bcore\b|\bi[3579]\b|\bi[3579]-|\br[3579]\b|\bultra\b/,
+  ram: /\bram\b|\bddr|dimm/,
+  sto: /\bssd|m\.?2|nvme|\bhdd|\d ?(tb)\b|samsung|\bevo\b|\bsn\d{3}|crucial p\d|\bmx500|\bnv[23]\b|\ba400\b|barracuda|wd (blue|black)|western digital/,
+  psu: /\bpsu|\d ?(w)\b|power supply|\brm\d{3,4}|\bhx\d{3,4}|\bgx-?\d{3}|\bcv\d{3}|system power|dark power|straight power/,
+  cool: /\baio|tower|cooler|\bstock|noctua|thermalright|deepcool|kraken|liquid|water|pure rock|dark rock|peerless|hyper ?212|\bak\d{3}\b|\bnh-?[du]\d|\bh1[05]0i/,
+  board: /\bmobo|motherboard|socket|\b[abhxz]\d{3}[a-z]?\b/
+};
+const SCAN = ['cpu', 'gpu', 'board', 'ram', 'sto', 'psu', 'cool'];
+const clauses = text => text.toLowerCase().replace(/[«»"“”]/g, ' ').split(/,|;|\n|\+|\/| and | & /).map(s => s.trim()).filter(s => s.length > 1);
+/* PROCESS for the input: each piece → a category → the closest real part */
+function understand(text) {
+  const set = {}, lines = [], probs = new Set();
+  for (const c of clauses(text)) {
+    const hinted = SCAN.filter(s => CATKW[s].test(c));
+    let best = null;
+    for (const s of hinted.length ? hinted : SCAN) { const g = guess(s, c); if (g && g.p && (!best || g.s > best.g.s)) best = { s, g }; }
+    if (best && (hinted.length || best.g.s >= 2.2)) {
+      set[best.s] = best.g.p.id;
+      lines.push({ kind: best.g.level === 'sure' ? 'ok' : 'warn', tag: CAT[best.s][0], html: `«${esc(c)}» → <b>${esc(best.g.p.name)}</b>${best.g.level === 'sure' ? '' : ' · best guess'}` });
+      continue;
+    }
+    const pr = PROBLEMS.filter(p => p.kw.some(k => c.includes(k)));
+    if (pr.length) { pr.forEach(p => probs.add(p.id)); lines.push({ kind: 'ok', tag: 'PROBLEM', html: `«${esc(c)}» → <b>${pr.map(p => esc(p.title)).join(', ')}</b>` }); continue; }
+    lines.push({ kind: 'err', tag: hinted.length ? CAT[hinted[0]][0] : '?', html: hinted.length ? `«${esc(c)}»: which model? Add the number, like 3060 or 5600X.` : `Could not understand «${esc(c)}». Try a model number, like «rtx 3060».` });
+  }
+  return { set, lines, probs: [...probs] };
+}
+
+/* ---------- the two assistants' engines (from pc-advisor-assistants.js) ---------- */
+const ADV = (() => {
+/* ============================================================
+   PC ADVISOR — AI ASSISTANT ENGINES (standalone, no dependencies)
+   ============================================================
+   Assistant #1 — Component Recognizer  →  recognize(text)
+   Assistant #2 — Troubleshooter         →  diagnose(text)
+
+   Pure JavaScript. Works in the browser (defines globals) and in
+   Node.js (self-test: `node pc-advisor-assistants.js`).
+   This is the exact engine code from pc-advisor.html — the only
+   change: 3D label titles come from PART_TITLES instead of the
+   page's GROUP_META map, so the file has zero DOM dependencies.
+
+   API
+   ---
+   recognize(text) → { chat, group?, title? }
+     chat    reply string for the chat bubble (uses <b> tags)
+     group   'cpu'|'cooler'|'motherboard'|'ram'|'gpu'|'ssd'|'psu'|'case'
+             — present only when a component was recognized
+     title   label for the 3D highlight, e.g. "GPU — RTX 4080"
+
+   diagnose(text) → { chat, ok, sev?, title?, answer?, culprit? }
+     chat    reply string for the chat bubble (always present)
+     ok      true when a problem was identified
+     sev     'low' | 'medium' | 'high'
+     title   diagnosis title, e.g. "Overheating"
+     answer  the solution in 2–3 sentences
+     culprit part id to highlight on the 3D model
+
+   Example integration:
+     const r = recognize(input.value);
+     if (r.group) highlightPart(r.group, r.title);   // your 3D layer
+     showBotMessage(r.chat);
+
+     const d = diagnose(input.value);
+     if (d.ok) renderCard(d);                        // title/sev/answer/culprit
+     else showBotMessage(d.chat);                     // fallback / small talk
+   ============================================================ */
+
+/* ---------- helpers ---------- */
+const escapeHtml = t => String(t).replace(/[&<>"']/g, m =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+const GREET_RE = /^(hi|hello|hey|yo|hiya|sup|what'?s up|good (morning|afternoon|evening|day))\b/i;
+const THANKS_RE = /\b(thanks|thank you|thx|ty|appreciated)\b/i;
+const BYE_RE = /\b(bye|goodbye|see you|cya)\b/i;
+const HELP_RE = /\b(what can you do|can you help|help me|how (does|do) (this|you|it) work)\b/i;
+const clean = t => t.replace(/[\u2018\u2019]/g, "'").trim();
+
+/* part ids → display titles (used for 3D highlight labels) */
+const PART_TITLES = {
+  cpu: 'CPU',
+  cooler: 'CPU Cooler',
+  motherboard: 'Motherboard',
+  ram: 'RAM',
+  gpu: 'GPU',
+  ssd: 'SSD',
+  psu: 'Power Supply (PSU)',
+  case: 'Case',
+};
+
+/* ============================================================
+   ASSISTANT #1 — COMPONENT RECOGNIZER
+   Patterns per component: [regex, weight, isModel].
+   A pattern with isModel=1 also captures the product name echo.
+   Score >= 2 → recognized; a tie at the top → clarifying question.
+   ============================================================ */
+const COMPONENTS = {
+  cpu: { label: 'Processor (CPU)',
+    desc: 'The CPU is the brain of your PC — it executes every instruction your system runs, and its cores and clock speeds decide how fast programs respond.',
+    pats: [
+      [/\b(cpu|processor)\b/i, 2, 0],
+      [/\b(ryzen\s*(3|5|7|9)(\s*\d{3,4}[a-zx]{0,2})?|core\s*i[3579](-\d{4,5})?[a-z]{0,3}|i[3579]-\d{4,5}|threadripper|xeon|epyc|pentium|celeron|athlon\s*\d{3,4})/i, 3, 1],
+      [/\b(intel|amd)\b/i, 1, 0]]},
+  cooler: { label: 'CPU Cooler',
+    desc: 'The cooler pulls heat off the CPU into a heatsink or liquid loop, keeping temperatures — and therefore performance — in check.',
+    pats: [
+      [/\b(cooler|cooling|heatsink|heat\s*sink|air\s*cool|liquid\s*cool\w*|water\s*cool\w*|water\s*block|waterblock|aio)\b/i, 2, 0],
+      [/\bfans?\b/i, 1, 0],
+      [/\b(nh[-\s]?[du]\d{2}[as]?|noctua|hyper\s*212|masterliquid|ml\s*\d{2,3}[a-z]*|cooler\s*master|dark\s*rock|pure\s*rock|shadow\s*rock|be\s*quiet|deepcool|ak\s*\d{2,3}|assassin|gammaxx|castle|kraken|h\d{2,3}i|arctic\s*freezer|liquid\s*freezer|peerless\s*assassin|phantom\s*spirit)/i, 3, 1]]},
+  motherboard: { label: 'Motherboard',
+    desc: 'The motherboard connects every component and routes power and data between them — it defines which CPU and RAM your PC can use.',
+    pats: [
+      [/\b(motherboard|mainboard|mobo)\b/i, 3, 0],
+      [/\bchipset\b/i, 1, 0],
+      [/\b(b450|b550|b650|b850|x470|x570|x670|x870|z590|z690|z790|z890|h510|h610|h670|h710|a520|a620|tuf|rog|strix|aorus|tomahawk|mortar|proart|meg|unify)\b/i, 2, 1]]},
+  ram: { label: 'Memory (RAM)',
+    desc: 'RAM holds the data your PC is actively working with, so more and faster memory means smoother multitasking and quicker program switching.',
+    pats: [
+      [/\b(ram|memory|dimms?|so-?dimm)\b/i, 3, 0],
+      [/\b(vengeance|fury|trident|ballistix|ripjaws|dominator|viper\s*steel|ddr[1-5])\b/i, 2, 1],
+      [/\b(g\.?\s?skill|kingston|crucial|corsair)\b/i, 1, 0]]},
+  gpu: { label: 'Graphics Card (GPU)',
+    desc: 'The GPU renders everything you see on screen and is the single biggest factor in gaming and 3D performance.',
+    pats: [
+      [/\b(gpu|graphics\s*card|video\s*card|vga)\b/i, 3, 0],
+      [/\b(rtx\s*\d{3,4}\s*(ti|super)?|gtx\s*\d{3,4}\s*(ti)?|geforce|quadro|radeon|rx\s*\d{3,4}\s*xt?|arc\s*a\d{3}|titan\s*rtx)\b/i, 3, 1],
+      [/\b(integrated\s*graphics|igpu|i-?gpu|onboard\s*graphics)\b/i, 2, 0]]},
+  ssd: { label: 'Storage (SSD)',
+    desc: 'The SSD stores your operating system, programs and files — its speed decides how fast Windows boots and how quickly everything loads.',
+    pats: [
+      [/\b(ssd|nvme|m\.?2|solid\s*state)\b/i, 3, 0],
+      [/\b(hard\s*drive|hdd|hard\s*disk|storage)\b/i, 2, 0],
+      [/\b(970\s*(evo|plus)|980(\s*pro)?|990(\s*pro)?|870\s*evo|mx\s*500|p[357](\s*plus)?|sn\s*[578]\d{2}x?|barra?cuda|firecuda|wd\s*(black|blue|green))\b/i, 3, 1],
+      [/\b(samsung|seagate|western\s*digital)\b/i, 1, 0]]},
+  psu: { label: 'Power Supply (PSU)',
+    desc: 'The power supply converts wall power into clean DC power for every component — never cheap out on it, or the whole build suffers.',
+    pats: [
+      [/\b(psu|power\s*supply|power\s*unit|power\s*brick)\b/i, 3, 0],
+      [/\b\d{3,4}\s?w\b/i, 2, 1],
+      [/\b(80\s*\+|80\s*plus)\b/i, 2, 0],
+      [/\b(rm\d{3}x?i?|cx\d{3}|ax\d{3}|hx\d{3}|sf\d{3}|focus\s*gx|focus\s*px|prime\s*(tx|gx|px)|toughpower|pure\s*power|mwe|supernova)\b/i, 3, 1],
+      [/\b(seasonic|evga|thermaltake)\b/i, 1, 0]]},
+  case: { label: 'Case (Chassis)',
+    desc: 'The case houses and protects every component, and its airflow design directly shapes your temperatures and noise levels.',
+    pats: [
+      [/\b(case|chassis|tower)\b/i, 3, 0],
+      [/\b(mid[-\s]?tower|full[-\s]?tower|itx\s*case|sff|small\s*form\s*factor|mini[-\s]?itx)\b/i, 3, 1],
+      [/\b(h[157]\d0|o11|meshify|pop\s*air|define\s*[sr]\d?|4000d|5000d|p400a|nv5|flux)\b/i, 2, 1],
+      [/\b(nzxt|lian\s*li|fractal|phanteks)\b/i, 1, 0]]},
+};
+
+function recognize(text) {
+  const t = clean(text);
+  if (GREET_RE.test(t)) return { chat: 'Hey! Name any PC component — a product model like “RTX 4070” or a part type like “power supply” — and I’ll identify it and light it up on the 3D model.' };
+  if (THANKS_RE.test(t)) return { chat: 'Any time! Try another component, or head down to the Answer section if your PC is acting up.' };
+  if (BYE_RE.test(t)) return { chat: 'See you around! The 3D model stays right here whenever you need it.' };
+  if (HELP_RE.test(t)) return { chat: 'I know all 8 main PC parts — CPU, cooler, motherboard, RAM, GPU, SSD, power supply and case. Type a product model or a part name and I’ll show you where it lives inside the build.' };
+
+  const scores = {}, models = {};
+  for (const [id, comp] of Object.entries(COMPONENTS)) {
+    let s = 0;
+    for (const [re, w, isModel] of comp.pats) {
+      const m = t.match(re);
+      if (m) { s += w; if (isModel && !models[id]) models[id] = m[0].trim(); }
+    }
+    if (s > 0) scores[id] = s;
+  }
+  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+
+  if (!ranked.length || ranked[0][1] < 2) {
+    return { chat: 'I couldn’t identify that as a PC component. Try a part type — CPU, cooler, motherboard, RAM, GPU, SSD, power supply or case — or a product model like “Ryzen 7 7800X3D” or “RTX 4070”.' };
+  }
+  if (ranked.length > 1 && ranked[1][1] === ranked[0][1]) {
+    return { chat: `That could describe a couple of parts — the <b>${COMPONENTS[ranked[0][0]].label}</b> or the <b>${COMPONENTS[ranked[1][0]].label}</b>. Which one should I highlight on the model?` };
+  }
+
+  const id = ranked[0][0], comp = COMPONENTS[id], model = models[id];
+  let chat;
+  if (model) {
+    chat = `I recognized <b>${escapeHtml(model)}</b> — that’s a <b>${comp.label}</b>.`;
+  } else {
+    chat = `Sounds like you mean the <b>${comp.label}</b>.`;
+  }
+  chat += ' ' + comp.desc + ' Highlighting it on the 3D model now — take a look at the viewer.';
+  if (ranked.length > 1 && ranked[1][1] >= 3) {
+    chat += ` I also spotted a <b>${COMPONENTS[ranked[1][0]].label}</b> in your message — ask me and I’ll show that one too.`;
+  }
+  return { group: id, title: model ? PART_TITLES[id] + ' — ' + escapeHtml(model) : PART_TITLES[id], chat };
+}
+
+/* ============================================================
+   ASSISTANT #2 — TROUBLESHOOTER
+   Each problem: [regex, weight] patterns; score >= 3 → diagnosed.
+   Answers are exactly 2–3 sentences; culprit = part to highlight.
+   ============================================================ */
+const PROBLEMS = [
+  { id: 'no-power', title: 'No Power / Dead PC', sev: 'high', culprit: 'psu',
+    answer: 'Check that the wall socket works, the power cable is seated at both ends, and the PSU switch on the back of the case is set to “I”. If the motherboard still shows no lights, the power supply has most likely failed — test it in another PC or replace it with a quality unit of the right wattage.',
+    pats: [[/\b(won'?t turn on|doesn'?t turn on|no power|dead|no lights|no response|not starting|won'?t start|no sign of life|power button)\b/i, 3]]},
+  { id: 'no-display', title: 'No Signal / Black Screen', sev: 'high', culprit: 'gpu',
+    answer: 'First reseat the graphics card and your RAM sticks, and make sure the monitor cable is plugged into the GPU, not the motherboard’s video output. If there is still no signal, try the integrated graphics or another GPU — a loose card or RAM stick is the most common cause of a black screen with spinning fans.',
+    pats: [[/\b(black screen|no display|no signal|nothing on (the )?screen|blank screen|screen (is |stays )?black)\b/i, 3], [/\b(fans? (are )?(spin(ning)?|work(ing)?|turning))\b/i, 1], [/\b(hdmi|displayport|dp cable|video cable)\b/i, 2]]},
+  { id: 'overheat', title: 'Overheating', sev: 'high', culprit: 'cooler',
+    answer: 'Shut the PC down and clean the dust out of the fans and heatsinks with compressed air, then check that every fan actually spins. If temperatures stay high, the thermal paste has probably dried out — repaste the CPU cooler or upgrade to a stronger one.',
+    pats: [[/\b(overheat\w*|too hot|runs? hot|getting hot|temperature\w*|thermal\w*|throttl\w*|(cpu|gpu) temp\w*|90 ?degrees)\b/i, 3]]},
+  { id: 'bsod', title: 'Blue Screen (BSOD)', sev: 'medium', culprit: 'ram',
+    answer: 'Run Windows Memory Diagnostic (mdsched.exe) to test your RAM — blue screens with “Memory Management” or “IRQL” codes usually come from a faulty or badly seated stick. Reseat the sticks, and if errors persist test them one at a time to find the bad module.',
+    pats: [[/\b(blue screen|bsod|stop code|memory management|page fault|irql)\b/i, 3]]},
+  { id: 'loud', title: 'Excessive Noise', sev: 'low', culprit: 'cooler',
+    answer: 'Open the side panel and find which fan makes the noise — dust buildup and worn fan bearings are the usual suspects. Clean the fans and tighten loose screws, and replace the fan if it still rattles; a faint whine from the GPU or PSU is coil whine and mostly harmless.',
+    pats: [[/\b(loud|noisy|noise|rattl\w+|grind\w+|whining|buzz\w+|vibrat\w+|sounds like a (jet|plane|helicopter))\b/i, 3]]},
+  { id: 'slow', title: 'Slow Performance', sev: 'medium', culprit: 'ssd',
+    answer: 'Open Task Manager while the PC feels slow and check whether disk, memory or CPU is pinned at 100% — that shows you the bottleneck. A nearly full SSD, too little RAM or background programs are the most common causes, so free up space, trim startup programs and run a malware scan.',
+    pats: [[/\b(slow|sluggish|laggy|lags?|takes forever)\b/i, 3], [/\b(freez\w+|unresponsive)\b/i, 2]]},
+  { id: 'restarts', title: 'Random Shutdowns / Restarts', sev: 'high', culprit: 'psu',
+    answer: 'Random shutdowns under load usually point to overheating or an aging power supply that can’t hold voltage. Monitor your CPU and GPU temperatures first, and if they stay normal, test with a known-good PSU — that will tell you which one to replace.',
+    pats: [[/\b(random(ly)? (restart|shut ?down|reboot)|shuts? (itself )?down|restarts? (itself|randomly|by itself)|turns? (itself )?off|powers? off|shuts? down (while|during) (gaming|games|load))\b/i, 3]]},
+  { id: 'gamecrash', title: 'Games Crashing / Artifacts', sev: 'medium', culprit: 'gpu',
+    answer: 'Do a clean driver reinstall first — uninstall the GPU driver with DDU in Safe Mode and install the latest one from the vendor’s site. If crashes continue, watch the GPU temperature while playing and make sure your PSU has enough wattage for your hardware.',
+    pats: [[/\b(games? (keep )?crash\w*|crash(es|ing)? (in|while|during) (games|gaming)|artifacts?|artefacts?|visual glitch\w*|colou?red (stripes|lines|squares)|checkerboard|fps drops?|stutter\w*)\b/i, 3]]},
+  { id: 'bootfail', title: 'Boot Failure', sev: 'high', culprit: 'ssd',
+    answer: 'Enter BIOS (usually Del or F2 at startup) and check that your SSD is detected and first in the boot order. If the drive is missing, reseat its M.2 or SATA connection; if it is detected but Windows won’t start, repair startup from a Windows USB installer.',
+    pats: [[/\b(won'?t boot|doesn'?t boot|boot ?loop|stuck (on|at) (logo|bios|splash)|no boot (device|drive)|operating system not found|os not found|boot (device|drive) not|can'?t boot|inaccessible boot)\b/i, 3]]},
+  { id: 'nointernet', title: 'No Internet', sev: 'low', culprit: 'motherboard',
+    answer: 'Reinstall your network drivers from the motherboard maker’s support page and try a different cable or router port. If both Ethernet and Wi-Fi stay dead, a cheap USB network adapter gets you back online while you test the onboard hardware.',
+    pats: [[/\b(no internet|wifi|wi-?fi|ethernet|network)\b/i, 3]]},
+  { id: 'usb', title: 'USB Ports Not Working', sev: 'low', culprit: 'motherboard',
+    answer: 'Open Device Manager and look for yellow warning icons on the USB controllers, then reinstall the chipset drivers from your motherboard’s support page. If only the front ports are dead, the case’s front-panel USB header has likely slipped off the motherboard.',
+    pats: [[/\b(usb)\b/i, 3], [/\b(keyboard|mouse) (not|doesn'?t|isn'?t)\b/i, 2]]},
+  { id: 'beeps', title: 'Beep Codes at Startup', sev: 'medium', culprit: 'ram',
+    answer: 'Beeps at startup are the motherboard reporting a hardware fault — count them and check the beep-code table in your board’s manual. On most boards a repeating beep means RAM: reseat the sticks and test them one at a time.',
+    pats: [[/\b(beep\w*|buzzer)\b/i, 3]]},
+  { id: 'freezing', title: 'Random Freezes', sev: 'medium', culprit: 'ram',
+    answer: 'Full freezes usually come from memory errors, a failing drive or an overheating part rather than a software bug. Test the RAM overnight with MemTest86, check SSD health with CrystalDiskInfo and monitor temperatures to catch the culprit in the act.',
+    pats: [[/\b(freez\w+|hangs?|locks? up)\b/i, 3]]},
+];
+
+const SEV_TEXT = { low: 'Low severity', medium: 'Medium severity', high: 'High severity' };
+
+function diagnose(text) {
+  const t = clean(text);
+  if (GREET_RE.test(t)) return { chat: 'Hi! Tell me what’s wrong — “it won’t turn on”, “black screen”, “overheating”, “games crash”, anything — and I’ll analyze it and write your diagnosis on the right.' };
+  if (THANKS_RE.test(t)) return { chat: 'Glad to help! Ping me any time your PC misbehaves.' };
+  if (BYE_RE.test(t)) return { chat: 'Take care — and may your temps stay low!' };
+  if (HELP_RE.test(t)) return { chat: 'Describe the problem with your PC in plain words and I’ll name it, rate how serious it is, and point at the likely faulty part on the 3D model.' };
+
+  let best = null, bestScore = 0;
+  for (const p of PROBLEMS) {
+    let sc = 0;
+    for (const [re, w] of p.pats) { if (re.test(t)) sc += w; }
+    if (sc > bestScore) { bestScore = sc; best = p; }
+  }
+  if (!best || bestScore < 3) return { ok: false, chat: 'I couldn’t pinpoint that one yet. Tell me a bit more — what exactly happens (beeps, lights, black screen, error messages) and when it started?' };
+  return { ok: true, sev: best.sev, title: best.title, answer: best.answer, culprit: best.culprit };
+}
+  return { recognize, diagnose, COMPONENTS, PROBLEMS, PART_TITLES, SEV_TEXT };
+})();
+
+/* ---------- PC Advisor: the page around the two assistants ---------- */
+/* the assistants' part ids → the slots of the 3D model */
+const G2S = { cpu: 'cpu', cooler: 'cool', motherboard: 'board', ram: 'ram', gpu: 'gpu', ssd: 'sto', psu: 'psu', case: 'case' };
+const S2G = Object.fromEntries(Object.entries(G2S).map(([g, s]) => [s, g]));
+const shortName = n => n.replace(/^(AMD|Intel|NVIDIA) /, '').replace(/\s*\(.*\)$/, '');
+/* what the 3D model and the chips show: the part type and what it is ("GPU · RTX 4070 12 GB") */
+const TYPE_OF = { cpu: 'CPU', gpu: 'GPU', ram: 'RAM', sto: 'SSD', psu: 'PSU', cool: 'Cooler', board: 'Board', case: 'Case' };
+const typeOf = s => s === 'sto' && B.sto && byId('sto', B.sto).type === 'hdd' ? 'HDD' : TYPE_OF[s];
+let CASE_SPEC = '';
+const specOfPart = p => p.user ? p.name : shortName(p.name);
+const spotTitle = s => s === 'case' ? 'Case' + (CASE_SPEC ? ' · ' + esc(CASE_SPEC) : '') : typeOf(s) + (B[s] ? ' · ' + esc(specOfPart(byId(s, B[s]))) : '');
+function spotSlot(s, kind) { if (V3.spot) V3.spot(s, s ? spotTitle(s) : '', kind || 'hl'); }
+
+/* chat bubbles */
+function say(box, who, html) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + who; d.innerHTML = html;
+  box.appendChild(d); box.scrollTop = box.scrollHeight;
+  return d;
+}
+async function think(box) {
+  const t = say(box, 'bot typing', '<i></i><i></i><i></i>');
+  await new Promise(r => setTimeout(r, reduce() ? 0 : 500));
+  t.remove();
+}
+const M1 = $('#msgs1');
+
+/* ---------- more real parts, so popular models are found instead of the nearest one ---------- */
+DB.cpu.push(
+  C('i5-12600k', 'Intel Core i5-12600K', 'LGA1700', 'i12', 10, 16, 4.9, 125, 2021, 88, 105, true, false),
+  C('i7-12700k', 'Intel Core i7-12700K', 'LGA1700', 'i12', 12, 20, 5.0, 125, 2021, 92, 135, true, false),
+  C('i5-13600k', 'Intel Core i5-13600K', 'LGA1700', 'i13', 14, 20, 5.1, 125, 2022, 98, 125, true, false),
+  C('i9-13900k', 'Intel Core i9-13900K', 'LGA1700', 'i13', 24, 32, 5.8, 125, 2022, 110, 180, true, false),
+  C('i5-14400f', 'Intel Core i5-14400F', 'LGA1700', 'i14', 10, 16, 4.7, 65, 2024, 80, 92, false, true),
+  C('u7-265k', 'Intel Core Ultra 7 265K', 'LGA1851', 'u2', 20, 20, 5.5, 125, 2024, 100, 165, true, false),
+  C('u9-285k', 'Intel Core Ultra 9 285K', 'LGA1851', 'u2', 24, 24, 5.7, 125, 2024, 104, 190, true, false),
+  C('r5-5500', 'AMD Ryzen 5 5500', 'AM4', 'r5000', 6, 12, 4.2, 65, 2022, 62, 62, false, true),
+  C('r7-5700x3d', 'AMD Ryzen 7 5700X3D', 'AM4', 'r5000', 8, 16, 4.1, 105, 2024, 90, 85, false, false),
+  C('r7-7700', 'AMD Ryzen 7 7700', 'AM5', 'r7000', 8, 16, 5.3, 65, 2023, 93, 112, true, true),
+  C('r9-7900x', 'AMD Ryzen 9 7900X', 'AM5', 'r7000', 12, 24, 5.6, 170, 2022, 100, 165, true, false),
+  C('r9-7950x3d', 'AMD Ryzen 9 7950X3D', 'AM5', 'r7000', 16, 32, 5.7, 120, 2023, 122, 195, true, false),
+  C('r7-9700x', 'AMD Ryzen 7 9700X', 'AM5', 'r9000', 8, 16, 5.5, 65, 2024, 104, 125, true, false),
+  C('r9-9950x3d', 'AMD Ryzen 9 9950X3D', 'AM5', 'r9000', 16, 32, 5.7, 170, 2025, 138, 235, true, false));
+DB.board.push(
+  { id: 'b650tuf', name: 'ASUS TUF Gaming B650-Plus WiFi', sock: 'AM5', ram: 'DDR5', m2: true, wifi: true, ok: ['r7000', 'r9000'], bios: ['r9000'] },
+  { id: 'b850', name: 'MSI MAG B850 Tomahawk WiFi', sock: 'AM5', ram: 'DDR5', m2: true, wifi: true, ok: ['r7000', 'r9000'] },
+  { id: 'x870e', name: 'ASUS ROG Strix X870E-E Gaming WiFi', sock: 'AM5', ram: 'DDR5', m2: true, wifi: true, ok: ['r7000', 'r9000'] },
+  { id: 'x570', name: 'ASUS TUF Gaming X570-Plus', sock: 'AM4', ram: 'DDR4', m2: true, wifi: false, ok: ['r2000', 'r3000', 'r5000'], bios: ['r5000'] },
+  { id: 'h610', name: 'ASUS Prime H610M-E D4', sock: 'LGA1700', ram: 'DDR4', m2: true, wifi: false, ok: ['i12', 'i13', 'i14'], bios: ['i13', 'i14'] },
+  { id: 'z690', name: 'MSI PRO Z690-A DDR4', sock: 'LGA1700', ram: 'DDR4', m2: true, wifi: false, ok: ['i12', 'i13', 'i14'], bios: ['i13', 'i14'] },
+  { id: 'z890', name: 'ASUS ROG Strix Z890-E Gaming WiFi', sock: 'LGA1851', ram: 'DDR5', m2: true, wifi: true, ok: ['u2'] },
+  /* Intel 10th and 11th generation (LGA1200): without these an H510 board was read as an AM4 one */
+  { id: 'h510', name: 'ASUS Prime H510M-E', sock: 'LGA1200', ram: 'DDR4', m2: true, wifi: false, ok: ['i10', 'i11'] },
+  { id: 'b460', name: 'Gigabyte B460M DS3H', sock: 'LGA1200', ram: 'DDR4', m2: true, wifi: false, ok: ['i10'] },
+  { id: 'z590', name: 'MSI Z590-A PRO', sock: 'LGA1200', ram: 'DDR4', m2: true, wifi: false, ok: ['i10', 'i11'] });
+DB.gpu.push(
+  { id: 'gtx1070', name: 'NVIDIA GeForce GTX 1070', vram: 8, tbp: 150, psu: 500, year: 2016, g: 40 },
+  { id: 'gtx1080ti', name: 'NVIDIA GeForce GTX 1080 Ti', vram: 11, tbp: 250, psu: 600, year: 2017, g: 58 },
+  { id: 'rtx2070s', name: 'NVIDIA GeForce RTX 2070 Super', vram: 8, tbp: 215, psu: 650, year: 2019, g: 62 },
+  { id: 'rtx2080ti', name: 'NVIDIA GeForce RTX 2080 Ti', vram: 11, tbp: 250, psu: 650, year: 2018, g: 78 },
+  { id: 'rtx3080', name: 'NVIDIA GeForce RTX 3080', vram: 10, tbp: 320, psu: 750, year: 2020, g: 95 },
+  { id: 'rtx3090', name: 'NVIDIA GeForce RTX 3090', vram: 24, tbp: 350, psu: 750, year: 2020, g: 108 },
+  { id: 'rtx4070ti', name: 'NVIDIA GeForce RTX 4070 Ti', vram: 12, tbp: 285, psu: 700, year: 2023, g: 118 },
+  { id: 'rtx4080', name: 'NVIDIA GeForce RTX 4080', vram: 16, tbp: 320, psu: 750, year: 2022, g: 145 },
+  { id: 'rx6700xt', name: 'AMD Radeon RX 6700 XT', vram: 12, tbp: 230, psu: 650, year: 2021, g: 72 },
+  { id: 'rx6800xt', name: 'AMD Radeon RX 6800 XT', vram: 16, tbp: 300, psu: 750, year: 2020, g: 100 },
+  { id: 'rx7700xt', name: 'AMD Radeon RX 7700 XT', vram: 12, tbp: 245, psu: 700, year: 2023, g: 90 },
+  { id: 'rx7900xt', name: 'AMD Radeon RX 7900 XT', vram: 20, tbp: 315, psu: 750, year: 2022, g: 140 },
+  { id: 'rx9060xt', name: 'AMD Radeon RX 9060 XT 16GB', vram: 16, tbp: 160, psu: 550, year: 2025, g: 85 },
+  { id: 'rx9070', name: 'AMD Radeon RX 9070', vram: 16, tbp: 220, psu: 650, year: 2025, g: 125 },
+  { id: 'rx9070xt', name: 'AMD Radeon RX 9070 XT', vram: 16, tbp: 304, psu: 750, year: 2025, g: 140 },
+  { id: 'arca770', name: 'Intel Arc A770 16GB', vram: 16, tbp: 225, psu: 650, year: 2022, g: 60 },
+  { id: 'arcb580', name: 'Intel Arc B580', vram: 12, tbp: 190, psu: 600, year: 2024, g: 70 });
+DB.sto.push(
+  { id: 'nvme-970', name: 'Samsung 970 EVO Plus 1 TB (NVMe, PCIe 3.0)', type: 'nvme', size: 1000, read: 3500 },
+  { id: 'nvme-980pro', name: 'Samsung 980 Pro 1 TB (NVMe, PCIe 4.0)', type: 'nvme', size: 1000, read: 7000 },
+  { id: 'nvme-nv2', name: 'Kingston NV2 1 TB (NVMe, PCIe 4.0)', type: 'nvme', size: 1000, read: 3500 },
+  { id: 'sata-mx500', name: 'Crucial MX500 1 TB (SATA SSD)', type: 'sata', size: 1000, read: 560 },
+  { id: 'hdd-2tb', name: 'Seagate BarraCuda 2 TB (HDD, 7200 rpm)', type: 'hdd', size: 2000, read: 220 });
+DB.psu.push(
+  { id: 'psu-rm650', name: 'Corsair RM650 (80 Plus Gold)', w: 650, rating: 'Gold' },
+  { id: 'psu-gx750', name: 'Seasonic Focus GX-750 (80 Plus Gold)', w: 750, rating: 'Gold' },
+  { id: 'psu-rm850x', name: 'Corsair RM850x (80 Plus Gold)', w: 850, rating: 'Gold' },
+  { id: 'psu-hx1200', name: 'Corsair HX1200 (80 Plus Platinum)', w: 1200, rating: 'Platinum' });
+DB.cool.push(
+  { id: 'ak620', name: 'DeepCool AK620', type: 'dual', cap: 260 },
+  { id: 'nhu12s', name: 'Noctua NH-U12S', type: 'tower', cap: 180 },
+  { id: 'purerock2', name: 'be quiet! Pure Rock 2', type: 'tower', cap: 150 },
+  { id: 'darkrockpro4', name: 'be quiet! Dark Rock Pro 4', type: 'dual', cap: 250 },
+  { id: 'lf3-240', name: 'Arctic Liquid Freezer III 240', type: 'aio', cap: 250 },
+  { id: 'h150i', name: 'Corsair iCUE H150i Elite', type: 'aio', cap: 300 });
+
+/* ---------- reading parts out of a message ---------- */
+/* the model numbers someone typed (4070, 12400, b650 → 650); sizes, watts and speeds are not model numbers */
+const modelNums = s => norm(s).replace(/\d+(\.\d+)?\s*(gb|tb|w|mm|mhz|mt\/s|mt|hz|rpm|°c|°|c|%|minutes?|min|sec|seconds?|times?)\b/g, ' ').replace(/ddr\d/g, ' ').match(/\d{3,}/g) || [];
+/* a part only counts as found when every model number typed is in its name: "rtx 2070" must not become an RTX 4070 */
+const isExact = (slot, id, clause) => { const have = norm(byId(slot, id).name).match(/\d{3,}/g) || []; return modelNums(clause).every(n => have.includes(n)); };
+const EXACT_SLOTS = new Set(['cpu', 'gpu', 'board', 'psu', 'sto', 'cool']);
+/* ---------- part-type words, with typos forgiven ---------- */
+/* edit distance with swapped letters counted as one step ("procesor" → "processor", "grafics" → "graphics") */
+function dist(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+/* short words must be exact; longer ones may have one typo, long ones two */
+const close = (t, w) => t === w || (t.length >= 5 && w.length >= 4 && Math.abs(t.length - w.length) <= 2 && dist(t, w) <= (Math.min(t.length, w.length) >= 7 ? 2 : 1));
+const toks = s => [...s.toLowerCase().matchAll(/[a-z0-9]+/g)].map(m => ({ t: m[0], i: m.index }));
+/* words that only name a kind of part (no brand, no model) */
+const KINDWORDS = {
+  gpu: ['gpu', 'graphics', 'graphic', 'videocard', 'video', 'card'],
+  cpu: ['cpu', 'processor'],
+  board: ['motherboard', 'mainboard', 'mobo', 'board'],
+  ram: ['ram', 'memory'],
+  sto: ['ssd', 'storage', 'drive', 'disk', 'harddrive'],
+  psu: ['psu', 'powersupply', 'power', 'supply'],
+  cool: ['cooler', 'cooling', 'fan', 'fans', 'heatsink'],
+  case: ['case', 'chassis']
+};
+const KW = Object.entries(KINDWORDS).flatMap(([k, ws]) => ws.map(w => [w, k]));
+const NOT_KIND = new Set(['driver', 'drivers', 'tower', 'cards', 'videos']);
+const kindWord = t => NOT_KIND.has(t) ? null : (KW.find(([w]) => w === t) || KW.find(([w]) => close(t, w)) || [])[1] || null;
+const STOPW = new Set(['the', 'a', 'an', 'my', 'i', 'have', 'has', 'uses', 'got', 'is', 'it', 'its', 'show', 'where', 'what', 'whats', 'me', 'pc', 'for', 'of', 'in', 'on', 'new', 'old', 'this', 'that', 'about', 'tell', 'explain', 'does', 'do', 'unit']);
+/* "ssd", "cpu cooler", "power supply", "what is a grafics card": points at a part without naming a model */
+const bareKind = c => { const ts = toks(c); return !/\d/.test(c) && ts.some(({ t }) => kindWord(t)) && ts.every(({ t }) => STOPW.has(t) || kindWord(t)); };
+/* found: parts to put in the model; near: a part type we know, but the exact model is not in the list */
+function readParts(text) {
+  const found = [], near = [];
+  for (const c of clauses(text)) {
+    if (bareKind(c)) continue;
+    const u = understand(c);
+    for (const [s, id] of Object.entries(u.set)) {
+      if (EXACT_SLOTS.has(s) && !isExact(s, id, c)) near.push({ s, id, c });
+      else found.push({ s, id, c, sure: !!u.lines[0] && u.lines[0].kind === 'ok' });
+    }
+  }
+  return { found, near };
+}
+/* small talk both assistants understand */
+const HELP_ANY = /^(help|what can you do|how (does|do) (this|it|you) work|how to use)/;
+function smalltalk(low, engine, help) {
+  if (HELP_ANY.test(low)) return help;
+  return null;
+}
+
+/* ASSISTANT 1: the engine names the part type; PC Advisor's guessing finds the exact model and puts it in the 3D PC */
+const EN = { cpu: 'cpu', gpu: 'gpu', board: 'motherboard', ram: 'ram', sto: 'ssd', psu: 'power supply', cool: 'cooler' };
+const HELP1 = 'Name a part and I’ll add it to your PC. Type a model like “RTX 5090”, “Ryzen 7 9800X3D” or “Corsair RM850x”, a part type like “power supply” or “cooler”, or a whole build in one line: “i7 14700K, RTX 4070, 32 GB DDR5”.';
+/* which part a phrase is about: "cooler for my cpu" means the part named first,
+   but in "cpu cooler" the last word is the part */
+function kindOf(s) {
+  if (CASE_RE.test(s) && !bareKind(s)) return 'case';   // a case model ("nzxt h510") wins over chipset-like names
+  const last = !/\b(for|of)\b/.test(s);
+  const hits = toks(s).map(({ t, i }) => ({ k: kindWord(t), i })).filter(h => h.k);
+  for (const k of SCAN) for (const m of s.matchAll(new RegExp(CATKW[k].source, 'g'))) hits.push({ k, i: m.index });
+  if (CASE_RE.test(s)) hits.push({ k: 'case', i: s.search(CASE_RE) });
+  let best = null, at = last ? -1 : Infinity;
+  for (const h of hits) if (last ? h.i > at : h.i < at) { at = h.i; best = h.k; }
+  return best;
+}
+const CASE_RE = /\b(case|chassis)\b|\bnzxt h\d|\bh[5-9]\d0\b|\bh[579] (flow|elite)|lian ?li|\bo11\b|lancool|fractal|meshify|\bnorth\b|torrent|pop air|define \d|\b[345]000d\b|phanteks|eclipse|nr200|montech|air 903|\bch5\d0\b/;
+const PERIPH = [[/monitor/, 'A monitor'], [/keyboard/, 'A keyboard'], [/mouse/, 'A mouse'], [/headphone|headset/, 'Headphones'], [/speaker/, 'Speakers'], [/microphone/, 'A microphone'], [/webcam/, 'A webcam'], [/printer/, 'A printer'], [/router|modem/, 'A router']];
+const EXAMPLE = { cpu: 'cpu Ryzen 5 7600', cool: 'cooler AK400', board: 'board B650', ram: 'ram 32 GB DDR5', gpu: 'gpu RTX 4070 12 GB', sto: 'ssd 1 TB', psu: 'psu 750 W' };
+
+/* ---------- the format: the part type first, then what it is ("gpu RTX 4070 12 GB, ram 16 GB") ---------- */
+const HEAD2 = [['graphic card', 'gpu'], ['graphics processor', 'gpu'], ['ram stick', 'ram'], ['ram sticks', 'ram'], ['memory stick', 'ram'], ['cpu fan', 'cool'], ['hard disk drive', 'hdd'], ['solid state drive', 'sto'], ['power supply', 'psu'], ['graphics card', 'gpu'], ['video card', 'gpu'], ['cpu cooler', 'cool'], ['hard drive', 'hdd'], ['hard disk', 'hdd']];
+const HEAD1 = { hdd: 'hdd', nvme: 'nvme', m2: 'nvme' };
+const splitParts = text => text.split(/,|;|\n|\s\+\s|\s(?:and)\s/i).map(s => s.trim()).filter(Boolean);
+/* "gpu RTX 4070 12 GB" → { slot: 'gpu', spec: 'RTX 4070 12 GB' }; null when the clause doesn't start with a part type */
+function headed(clause) {
+  const raw = clause.trim(), low = raw.toLowerCase();
+  let slot = null, rest = '';
+  const two = HEAD2.find(([h]) => low === h || low.startsWith(h + ' ') || low.startsWith(h + ':'));
+  if (two) { slot = two[1]; rest = raw.slice(two[0].length); }
+  else {
+    const m = low.match(/^([a-z0-9.]+)\s*[:\-–—]?\s*/), w = m && m[1];
+    const k = w && (HEAD1[w.replace('.', '')] || kindWord(w));
+    if (k) { slot = k; rest = raw.slice(m[0].length); }
+  }
+  if (!slot) return null;
+  const flavor = slot === 'hdd' || slot === 'nvme' ? slot : '';
+  return { slot: flavor ? 'sto' : slot, flavor, spec: rest.replace(/^\s*[:\-–—]\s*/, '').trim() };
+}
+/* how a spec is shown: units tidied, model codes in capitals ("rtx 4070 12gb" → "RTX 4070 12 GB") */
+const ACR = new Set(['rtx', 'gtx', 'rx', 'xt', 'xtx', 'ti', 'ddr3', 'ddr4', 'ddr5', 'nvme', 'ssd', 'hdd', 'aio', 'amd', 'nvidia', 'msi', 'asus', 'nzxt', 'wd', 'sata', 'rgb', 'atx', 'itx', 'evo', 'tuf', 'rog']);
+const tidyTok = t => /^i[3579]$/i.test(t) ? t.toLowerCase() : /^nvme$/i.test(t) ? 'NVMe' : /^\d+x\d+$/i.test(t) ? t.replace(/x/i, '×') : /^i\d-\d+[a-z]*$/i.test(t) ? 'i' + t.slice(1).toUpperCase() : /\d/.test(t) && /[a-z]/i.test(t) ? t.toUpperCase() : ACR.has(t.toLowerCase()) ? t.toUpperCase() : /^[a-z]{4,}$/.test(t) ? t[0].toUpperCase() + t.slice(1) : t;
+const tidy = spec => spec.trim().replace(/\s+/g, ' ')
+  .replace(/(\d+(?:[.,]\d+)?)\s*(gb|gigs?)(?![a-z])/gi, '$1 GB').replace(/(\d+(?:[.,]\d+)?)\s*(tb)(?![a-z])/gi, '$1 TB')
+  .replace(/(\d+)\s*(w|watts?)(?![a-z])/gi, '$1 W').replace(/(\d+)\s*(mhz)(?![a-z])/gi, '$1 MHz')
+  .split(' ').map(t => /^(GB|TB|W|MHz)$/.test(t) ? t : tidyTok(t)).join(' ');
+const numIn = (t, re) => { const m = t.match(re); return m ? parseFloat(m[1].replace(',', '.')) : null; };
+let UID = 0;
+/* the socket from a chipset or a processor number, so a model that is not in the list still gets the right socket:
+   "h510" → LGA1200, "i7-10700k" → LGA1200, "ryzen 5 3600" → AM4 */
+const CHIPSETS = {
+  AM4: ['a320', 'b350', 'x370', 'b450', 'x470', 'a520', 'b550', 'x570'],
+  AM5: ['a620', 'b650', 'x670', 'b840', 'b850', 'x870'],
+  LGA1151: ['h310', 'b360', 'b365', 'h370', 'z370', 'z390'],
+  LGA1200: ['h410', 'b460', 'h470', 'z490', 'h510', 'b560', 'h570', 'z590'],
+  LGA1700: ['h610', 'b660', 'h670', 'z690', 'b760', 'h770', 'z790'],
+  LGA1851: ['h810', 'b860', 'z890']
+};
+function sockOf(slot, text) {
+  const t = norm(text);
+  if (slot === 'board') {
+    for (const m of t.matchAll(/\b([abhxz]\d{3})[a-z]{0,2}\b/g)) { const sock = Object.keys(CHIPSETS).find(k => CHIPSETS[k].includes(m[1])); if (sock) return { sock }; }
+    return null;
+  }
+  if (slot !== 'cpu') return null;
+  let m = t.match(/\bi[3579][\s-]*(\d{4,5})/);
+  if (m) { const n = m[1], g = n.length === 5 ? +n.slice(0, 2) : +n[0], sock = g >= 15 ? null : g >= 12 ? 'LGA1700' : g >= 10 ? 'LGA1200' : g >= 6 ? 'LGA1151' : null; return sock && { sock, gen: 'i' + g }; }
+  if (/\bultra\s*[3579]\s*2\d\d/.test(t)) return { sock: 'LGA1851', gen: 'u2' };
+  m = t.match(/\bryzen\s*[3579]\s*(\d)\d{3}/);
+  if (m) { const d = +m[1]; return d >= 1 && d <= 5 ? { sock: 'AM4', gen: `r${d}000` } : d >= 7 ? { sock: 'AM5', gen: `r${d}000` } : null; }
+  return null;
+}
+/* a real part with that socket: the same generation for a processor, the RAM type typed for a motherboard */
+function bySock(slot, want, t) {
+  const list = DB[slot].filter(p => !p.user && p.sock === want.sock);
+  if (!list.length) return null;
+  if (slot === 'cpu') return list.find(p => p.gen === want.gen) || list[0];
+  const ram = /ddr5|\bd5\b/.test(t) ? 'DDR5' : /ddr4|\bd4\b/.test(t) ? 'DDR4' : null;
+  return list.find(p => p.ram === ram) || list[0];
+}
+/* units written as words: "8 gigs" → "8 GB", "1 kw" → "1000 W" */
+const fixUnits = s => s
+  .replace(/(\d+)\s*(?:gigabytes?|gigs?|gig)(?![a-z])/gi, '$1 GB')
+  .replace(/(\d+)\s*(?:terabytes?|teras?)(?![a-z])/gi, '$1 TB')
+  .replace(/(\d+(?:[.,]\d+)?)\s*(?:kw|kilowatts?)(?![a-z])/gi, (_, n) => `${Math.round(parseFloat(n.replace(',', '.')) * 1000)} W`);
+/* numbers written as words: "sixteen gb" → "16 gb", "thirty two gb" → "32 gb" */
+const ONES = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+function numWords(s) {
+  /* "thirty two" / "thirty-two" first, then single words; \b keeps "one" inside "phone" untouched */
+  return s.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[\s-]+(one|two|three|four|five|six|seven|eight|nine))?\b|\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\b/gi,
+    (m, t, o, n) => String(t ? TENS[t.toLowerCase()] + (o ? ONES[o.toLowerCase()] : 0) : ONES[n.toLowerCase()]));
+}
+const prep = s => fixUnits(numWords(s));
+/* a part made from what was typed: the closest real part gives the size, power and socket; the name is the spec as written */
+function makePart(slot, spec, flavor) {
+  spec = prep(spec);
+  const q = (flavor ? flavor + ' ' : '') + spec, t = norm(q), g = guess(slot, q), cur = B[slot] ? byId(slot, B[slot]) : null;
+  let base = g && g.p && (!EXACT_SLOTS.has(slot) || isExact(slot, g.p.id, q)) ? g.p : null;
+  if (slot === 'gpu' && !base) { const v = numIn(t, /(\d+)\s*gb/); base = v ? DB.gpu.filter(p => !p.user && p.vram === v).sort((a, b) => b.year - a.year)[0] : null; }
+  base = base || (g && g.p) || cur || DB[slot].find(p => p.id !== 'none');
+  const want = sockOf(slot, q);
+  if (want && base.sock !== want.sock) base = bySock(slot, want, t) || base;
+  const p = { ...base, id: `u-${slot}-${++UID}`, name: tidy(spec), user: true };
+  if (slot === 'gpu') { const v = numIn(t, /(\d+)\s*gb/); if (v) p.vram = v; }
+  if (slot === 'ram') {
+    const kit = t.match(/(\d)\s*x\s*(\d+)/), s = numIn(t, /(\d+)\s*gb/), mt = numIn(t, /\b(\d{4})\b/);
+    if (kit) { p.sticks = +kit[1]; p.size = +kit[1] * +kit[2]; } else if (s) p.size = s;
+    const st = numIn(t, /(\d)\s*(?:sticks?|modules?)/) || (/single|one stick/.test(t) ? 1 : null); if (st) p.sticks = st;
+    if (/ddr5/.test(t)) p.type = 'DDR5'; else if (/ddr4/.test(t)) p.type = 'DDR4';
+    if (mt && mt >= 2133 && mt <= 8400) p.mt = mt;
+  }
+  if (slot === 'sto') {
+    const tb = numIn(t, /(\d+(?:\.\d+)?)\s*tb/), gbv = numIn(t, /(\d+)\s*gb/);
+    if (tb) p.size = tb * 1000; else if (gbv) p.size = gbv;
+    if (flavor === 'hdd' || /hdd|hard/.test(t)) { p.type = 'hdd'; p.read = 200; }
+    else if (flavor === 'nvme' || /nvme|m\.2|pcie/.test(t)) { if (base.type !== 'nvme') { p.type = 'nvme'; p.read = 3500; } }
+    else if (base.type === 'hdd') { p.type = 'sata'; p.read = 550; }
+  }
+  if (slot === 'psu') {
+    const w = numIn(t, /(\d{3,4})\s*w/) || numIn(t, /\b(\d{3,4})\b/); if (w) p.w = w;
+    const r = /titanium/.test(t) ? 'Titanium' : /platinum/.test(t) ? 'Platinum' : /gold/.test(t) ? 'Gold' : /bronze/.test(t) ? 'Bronze' : /white/.test(t) ? 'White' : /no ?name|generic|cheap|noname/.test(t) ? 'none' : null;
+    if (r) p.rating = r;
+  }
+  if (slot === 'cool') {
+    if (/aio|liquid|water|\b(240|280|360|420)\b/.test(t)) { p.type = 'aio'; p.cap = Math.max(p.cap, 250); }
+    else if (/stock|box/.test(t)) { p.type = 'stock'; p.cap = 65; }
+  }
+  DB[slot] = DB[slot].filter(x => !x.user);
+  DB[slot].push(p);
+  return p;
+}
+/* every clause that starts with a part type goes into the model; the rest goes through the free-form reading */
+function readHeaded(text) {
+  const done = [], loose = [];
+  for (const c of splitParts(text).map(prep)) {
+    const h = headed(c);
+    if (h && h.spec) {
+      if (h.slot === 'case') { CASE_SPEC = tidy(h.spec); done.push({ s: 'case', label: 'Case · ' + CASE_SPEC }); }
+      else { const p = makePart(h.slot, h.spec, h.flavor); B[h.slot] = p.id; done.push({ s: h.slot, label: typeOf(h.slot) + ' · ' + p.name }); }
+    } else loose.push(c);
+  }
+  return { done, loose };
+}
+
+/* what was typed, without the part-type words: "my graphics card is rtx 3060" → "rtx 3060" */
+/* a typo in the short type word at the start ("gpe", "rma") is the type word too, not part of the name */
+const ABBR = ['cpu', 'gpu', 'ram', 'ssd', 'hdd', 'psu'];
+const abbrTypo = t => /^[a-z]{3}$/.test(t) && ABBR.some(a => dist(t, a) <= 1 || [...t].sort().join('') === [...a].sort().join(''));
+const cleanSpec = c => c.trim().split(/\s+/).filter((w, i) => { const t = w.toLowerCase().replace(/[^a-z0-9.-]/g, ''); return t && !STOPW.has(t) && !kindWord(t) && !(i === 0 && abbrTypo(t)); }).join(' ');
+/* a clause without a type word first ("rtx 4070", "16gb ram"): work out the type, then name the part by what was typed */
+function readLoose(c) {
+  const low = c.toLowerCase();
+  if (bareKind(low)) return null;
+  const { found, near } = readParts(c), f = found[0] || near[0];
+  let slot = f ? f.s : null;
+  if (!slot && CASE_RE.test(low)) slot = 'case';
+  if (!slot) { const r = ADV.recognize(c); if (r.group && r.title && r.title.includes(' — ')) slot = G2S[r.group]; }
+  if (!slot) return null;
+  let spec = cleanSpec(c) || c, flavor = '';
+  if (slot === 'sto') { flavor = /\bhdd\b|hard/i.test(c) ? 'hdd' : /nvme|m\.?2/i.test(c) ? 'nvme' : ''; spec = spec.replace(/\b(hdd|nvme|m\.?2)\b/ig, ' ').trim() || spec; }
+  if (slot === 'case') { CASE_SPEC = tidy(spec); return { s: 'case', label: 'Case · ' + CASE_SPEC }; }
+  const p = makePart(slot, spec, flavor); B[slot] = p.id;
+  return { s: slot, label: typeOf(slot) + ' · ' + p.name };
+}
+async function ask1(text) {
+  say(M1, 'me', esc(text));
+  await think(M1);
+  const low = text.toLowerCase().trim();
+  /* the format from the instructions ("gpu RTX 4070 12 GB, ram 16 GB"), and anything else that names a part */
+  const hd = readHeaded(text);
+  hd.loose.forEach(c => { const x = readLoose(c); if (x) hd.done.push(x); });
+  if (hd.done.length) {
+    const slots = hd.done.map(x => x.s).filter(s => s !== 'case');
+    renderAll(slots.length ? slots : ['gpu']);
+    const list = hd.done.map(x => `<b>${esc(x.label)}</b>`), many = list.length > 1;
+    let reply = `Got it: ${many ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list[0]}. ${many ? 'They’re' : 'It’s'} added to your PC.`;
+    const warn = compat(derive(B)).filter(x => x[0] !== 'info' && x[2].some(s => slots.includes(s)));
+    if (warn.length) reply += `<span class="wn">Heads-up: ${esc(warn[0][1])}</span>`;
+    say(M1, 'bot', reply);
+    return;
+  }
+  const r = ADV.recognize(text);
+  let reply, mark = null, caseTitle = null;
+  {
+    /* a part type, in any words and with typos: "videocard", "motherbord", "power suply", "cpu cooler" */
+    const kind = kindOf(low) || (r.group ? G2S[r.group] : null);
+    if (kind === 'case') {
+      mark = 'case'; caseTitle = spotTitle('case');
+      reply = `That’s the <b>${ADV.COMPONENTS.case.label}</b>. ${ADV.COMPONENTS.case.desc}${CASE_SPEC ? ` Yours is the <b>${esc(CASE_SPEC)}</b>.` : ''}`;
+    } else if (kind) {
+      const comp = ADV.COMPONENTS[S2G[kind]], cur = B[kind] ? byId(kind, B[kind]) : null;
+      mark = kind;
+      reply = `That’s the <b>${comp.label}</b>. ${comp.desc}` + (cur ? ` In your PC it’s <b>${esc(typeOf(kind) + ' · ' + specOfPart(cur))}</b>.` : ` There isn’t one in your PC yet: add it like “${EXAMPLE[kind]}”.`);
+    } else {
+      const per = PERIPH.find(([re]) => re.test(low));
+      reply = smalltalk(low, ADV.recognize, HELP1)
+        || (per ? `${per[1]} plugs into the PC rather than sitting inside it, so it isn’t one of the parts here. I know the parts inside: CPU, cooler, motherboard, RAM, graphics card, SSD, power supply and the case.` : '')
+        || (/\b(pc|computer|build|rig|system)\b/.test(low) ? 'That’s the whole PC: CPU, cooler, motherboard, RAM, graphics card, SSD, power supply and the case. Name one part and I’ll tell you what it does.' : '')
+        || (/couldn.t identify/.test(r.chat) ? `“${esc(text)}” isn’t a PC part name I know. Type a part like “graphics card”, “cooler” or “power supply”, or a model like “RTX 5090” or “Ryzen 7 9800X3D”.` : r.chat);
+    }
+  }
+  say(M1, 'bot', reply);
+}
+
+/* PART 2: the problems you can pick; the answer is worked out from the parts in the 3D model */
+/* problems the engine does not know, written the same way as its own */
+const OWN = {
+  fps: { id: 'fps', title: 'Low FPS in Games', sev: 'medium', culprit: 'gpu', answer: 'Update the graphics driver, plug the monitor into the graphics card rather than the motherboard, and lower the resolution or settings in the game. If the graphics card sits at 100% while the frame rate stays low, it is too slow for that game and is the part to upgrade.' },
+  storage: { id: 'storage', title: 'Storage Is Full', sev: 'low', culprit: 'ssd', answer: 'Open Settings → System → Storage → Cleanup recommendations, empty the Recycle Bin and uninstall games you no longer play: big games take 100 GB or more. If the drive is still nearly full, add a bigger SSD and move videos to an external drive.' },
+  burn: { id: 'burn', title: 'Burning Smell or Smoke', sev: 'high', culprit: 'psu', answer: 'Switch the PC off at the wall and unplug it right now, and do not turn it on again. A burning smell or smoke usually comes from a failed power supply or a burnt part; look for darkened parts or melted cables, and replace the power supply before you use the PC again.' },
+  gpuheat: { id: 'gpuheat', title: 'Graphics Card Overheating', sev: 'high', culprit: 'gpu', answer: 'Clean the dust out of the graphics card’s fans and heatsink, and make sure the case pulls fresh air in at the front and pushes it out at the back. If the card still goes above about 85 °C, lower its power limit by 10–15% in MSI Afterburner, or have its thermal paste and pads replaced.' },
+  gpuloud: { id: 'gpuloud', title: 'Loud Graphics Card Fans', sev: 'low', culprit: 'gpu', answer: 'Blow the dust off the graphics card’s fans and heatsink and give the case more fresh air at the front. In MSI Afterburner you can set a gentler fan curve or lower the power limit by 10–15%, which makes the card much quieter for a small loss in speed.' },
+  psuloud: { id: 'psuloud', title: 'Noisy Power Supply', sev: 'medium', culprit: 'psu', answer: 'A power supply that buzzes, rattles or roars all the time usually has a dusty or worn fan. Unplug the PC and blow the dust out through its grille, but never open the power supply itself; if the noise stays or you hear crackling, replace it.' },
+  hddclick: { id: 'hddclick', title: 'Clicking Hard Drive', sev: 'high', culprit: 'ssd', answer: 'A hard drive that clicks or grinds is usually starting to fail. Copy your important files to another drive or to the cloud right now, then check the drive with CrystalDiskInfo; if it shows “Caution” or “Bad”, replace it with an SSD.' },
+  coilwhine: { id: 'coilwhine', title: 'Coil Whine', sev: 'low', culprit: 'gpu', answer: 'A high-pitched buzz that changes with what is on screen is coil whine from the graphics card or the power supply. It is harmless; capping the frame rate, for example to your monitor’s refresh rate, usually makes it much quieter.' },
+  flicker: { id: 'flicker', title: 'Screen Flickering', sev: 'medium', culprit: 'gpu', answer: 'Push the display cable in firmly at both ends or try another cable and port, and set the refresh rate in Windows display settings to the one your monitor supports. If it still flickers, reinstall the graphics driver; flicker with a new cable and a fresh driver points to the monitor or the graphics card.' },
+  sound: { id: 'sound', title: 'No Sound', sev: 'low', culprit: 'motherboard', answer: 'Click the speaker icon in the taskbar, check that the right output device is chosen and nothing is muted, and make sure the cable is in the green audio jack. If there is still no sound, install the audio driver from your motherboard maker’s website.' }
+};
+const ALLP = ADV.PROBLEMS.length + Object.keys(OWN).length;
+const findP = id => ADV.PROBLEMS.find(p => p.id === id) || OWN[id];
+const asD = prob => ({ ok: true, sev: prob.sev, title: prob.title, answer: prob.answer, culprit: prob.culprit });
+
+/* ---------- the analysis: a hardware-only answer and the part to change, worked out from the parts in the 3D model ---------- */
+/* no brand or model names: what to get is said as a spec ("1100 W or more, 80 Plus Gold") */
+const WORD = { cpu: 'processor', gpu: 'graphics card', ram: 'RAM', psu: 'power supply', cool: 'CPU cooler', board: 'motherboard' };
+const your = (d, s) => {
+  const p = d[s]; if (!p) return `the ${s === 'sto' ? 'drive' : WORD[s]}`;
+  const spec = specOfPart(p), w = s === 'sto' ? (p.type === 'hdd' ? 'hard drive' : 'SSD') : WORD[s];
+  return `your <b>${esc(spec)}</b>${new RegExp(`\\b${w.split(' ').pop()}\\b`, 'i').test(spec) ? '' : ' ' + w}`;
+};
+const Your = (d, s) => { const t = your(d, s); return t[0].toUpperCase() + t.slice(1); };
+const gbTxt = mb => mb >= 1000 ? `${mb / 1000} TB` : `${mb} GB`;
+const up50 = w => Math.ceil(w / 50) * 50;
+const pickUp = (slot, d) => { const o = options(slot, d); return o[0] && o[0].p; };
+/* what to get, as a spec */
+const TO = {
+  psu: w => `${up50(w)} W or more, 80 Plus Gold`,
+  cool: tdp => { const c = Math.ceil(tdp * 1.3 / 10) * 10; return `rated for ${c} W or more (${c > 200 ? 'a big tower or a 240–360 mm liquid cooler' : 'a tower cooler'})`; },
+  ssd: mb => `an NVMe SSD, ${gbTxt(Math.max(1000, mb || 0))} or bigger`,
+  ram: d => `${Math.max(16, d.ram ? d.ram.size * 2 : 16)} GB ${d.board ? d.board.ram : d.ram ? d.ram.type : 'DDR4'} in two sticks`,
+  gpu: d => { const p = pickUp('gpu', d); return p ? `a card for ${TIER(p.g)}, ${p.vram} GB or more video memory${d.psu && p.psu > d.psu.w ? ` (it needs a ${p.psu} W power supply)` : ''}` : 'a faster graphics card'; },
+  cpu: d => { const p = pickUp('cpu', d), sock = d.board ? d.board.sock : d.cpu ? d.cpu.sock : ''; return `a faster ${sock} processor${p && p.c ? ` with ${p.c} cores or more` : ''} that fits your motherboard`.replace('  ', ' '); }
+};
+const now = (d, s, extra) => d[s] ? specOfPart(d[s]) + (extra ? ` · ${extra}` : '') : 'none';
+/* the parts each problem depends on */
+const REL = { 'no-power': ['psu', 'gpu'], 'no-display': ['gpu', 'cpu', 'ram', 'board'], overheat: ['cool', 'cpu'], gpuheat: ['gpu'], loud: ['cool', 'gpu'], gpuloud: ['gpu'], psuloud: ['psu'], coilwhine: ['gpu', 'psu'], restarts: ['psu', 'cool'], bsod: ['ram', 'sto'], freezing: ['ram', 'sto'], beeps: ['ram', 'board'], bootfail: ['sto', 'board'], hddclick: ['sto'], storage: ['sto'], slow: ['sto', 'ram', 'cpu'], fps: ['gpu', 'cpu', 'ram'], gamecrash: ['gpu', 'psu'], burn: ['psu'], nointernet: ['board'], usb: ['board'], sound: ['board'], flicker: ['gpu'] };
+function analyze(id, d) {
+  const { cpu, gpu, ram, sto, psu, cool, board } = d, need = up50(d.rec);
+  const weak = psu && need > psu.w, cheap = psu && psu.rating === 'none', bad = compat(d).filter(x => x[0] === 'bad');
+  const noGpu = !gpu || gpu.id === 'none';
+  const fix = [];
+  const buyPSU = () => fix.push({ slot: 'psu', verb: 'Replace', title: 'Power supply', now: now(d, 'psu'), to: TO.psu(Math.max(need, psu ? psu.w : 0)), rank: Math.max(need, psu ? psu.w : 0) });
+  const buyCooler = () => fix.push({ slot: 'cool', verb: 'Upgrade', title: 'CPU cooler', now: now(d, 'cool', cool ? `${cool.cap} W` : ''), to: TO.cool(cpu ? cpu.tdp : 125), rank: cpu ? cpu.tdp : 0 });
+  const buySSD = () => fix.push({ slot: 'sto', verb: 'Replace', title: 'Drive', now: now(d, 'sto'), to: TO.ssd(sto ? sto.size : 0), rank: 1 });
+  const badFix = () => {
+    const [, text, slots] = bad[0];
+    if (slots.includes('ram')) fix.push({ slot: 'ram', verb: 'Replace', title: 'RAM', now: now(d, 'ram'), to: `${board.ram} RAM that fits your motherboard`, rank: 1 });
+    else if (slots.includes('gpu')) fix.push({ slot: 'gpu', verb: 'Add', title: 'Graphics card', now: 'none', to: 'any graphics card, since your processor has no built-in graphics', rank: 1 });
+    else fix.push({ slot: 'board', verb: 'Replace', title: 'Motherboard', now: now(d, 'board'), to: `a ${cpu.sock} motherboard that supports your processor`, rank: 1 });
+    return esc(text);
+  };
+  let A = '', C = '';
+  switch (id) {
+    case 'no-power':
+      if (weak) { A = `${Your(d, 'psu')} is too small for this PC, which needs about ${need} W${gpu && gpu.psu > psu.w ? ` (the ${esc(specOfPart(gpu))} alone asks for a ${gpu.psu} W unit)` : ''}, so it can switch itself off before the PC starts. Replace it with a power supply of ${TO.psu(need)}.`; C = 'psu'; buyPSU(); }
+      else if (bad.length) { A = `${badFix()} Parts that don’t fit together stop the PC from starting.`; C = S2G[fix[0].slot]; }
+      else { A = `${Your(d, 'psu')} has enough power for this PC${psu ? ` (${psu.w} W for about ${d.draw} W)` : ''}, so check the hardware around it: the switch on its back, the wall cable, and the 24-pin and 8-pin CPU cables on the motherboard. If nothing lights up at all, test the PC with another power supply.`; C = 'psu'; }
+      break;
+    case 'no-display':
+      if (noGpu && cpu && !cpu.igpu) { A = `${Your(d, 'cpu')} has no built-in graphics and there is no graphics card, so nothing can draw a picture. Add a graphics card.`; C = 'gpu'; fix.push({ slot: 'gpu', verb: 'Add', title: 'Graphics card', now: 'none', to: 'a card for 1080p high or better', rank: 1 }); }
+      else if (bad.length) { A = `${badFix()} That stops the PC from showing a picture.`; C = S2G[fix[0].slot]; }
+      else if (weak) { A = `${Your(d, 'psu')} is too small for this PC, which needs about ${need} W, so the graphics card doesn’t get enough power to show a picture. Replace it with a power supply of ${TO.psu(need)}.`; C = 'psu'; buyPSU(); }
+      else if (noGpu) { A = `This PC uses the processor’s built-in graphics, so plug the monitor into the video port on ${your(d, 'board')}. Push the RAM sticks firmly back in, and try another cable and monitor if it stays black.`; C = 'motherboard'; }
+      else { A = `Plug the monitor cable into ${your(d, 'gpu')}, not into the motherboard, and push the card and the RAM sticks firmly back into their slots. If the screen stays black, try another cable and monitor, then test with a different graphics card.`; C = 'gpu'; }
+      break;
+    case 'overheat':
+      if (cool && cpu && cool.cap < cpu.tdp * 1.15) {
+        A = (cool.cap < cpu.tdp
+          ? `${Your(d, 'cool')} handles about ${cool.cap} W, but ${your(d, 'cpu')} puts out up to ${cpu.tdp} W, so it can’t keep up.`
+          : `${Your(d, 'cool')} has almost no spare cooling: it handles about ${cool.cap} W and ${your(d, 'cpu')} puts out up to ${cpu.tdp} W, so it runs hot under a long load.`)
+          + ` Get a cooler ${TO.cool(cpu.tdp)}.`;
+        buyCooler();
+      } else A = `${Your(d, 'cool')} is strong enough for ${your(d, 'cpu')}${cool && cpu ? ` (${cool.cap} W for ${cpu.tdp} W)` : ''}, so the heat comes from dust or old thermal paste. Clean the cooler and the case fans, replace the thermal paste between the processor and the cooler, and make sure the case has a front intake and a rear exhaust fan.`;
+      C = 'cooler'; break;
+    case 'gpuheat':
+      if (noGpu) { A = `This PC uses the processor’s built-in graphics, so the heat is on the processor: clean ${your(d, 'cool')} and replace its thermal paste.`; C = 'cooler'; break; }
+      if (gpu.tbp >= 280) { A = `${Your(d, 'gpu')} puts out about ${gpu.tbp} W of heat, more than a case with one or two fans can move away. Add front intake and rear or top exhaust fans, leave a gap under the card, and replace its thermal paste and pads if it is a few years old.`; fix.push({ slot: 'case', verb: 'Add', title: 'Case fans', now: '', to: '2 intake fans at the front and 1 exhaust fan at the back', rank: 1 }); }
+      else A = `${Your(d, 'gpu')} makes only about ${gpu.tbp} W of heat, so it overheats because of dust, a stopped fan or dried paste. Clean its fans and heatsink, check that every fan spins, and have its thermal paste and pads replaced if it still runs hot.`;
+      C = 'gpu'; break;
+    case 'loud':
+      if (cool && cool.type === 'stock' && cpu && cpu.tdp > 65) { A = `The stock cooler has to spin very fast to cool ${your(d, 'cpu')} (${cpu.tdp} W), which makes it loud. A bigger cooler runs slower and much quieter: get one ${TO.cool(cpu.tdp)}.`; C = 'cooler'; buyCooler(); }
+      else if (gpu && !noGpu && gpu.tbp >= 300) { A = `${Your(d, 'gpu')} makes about ${gpu.tbp} W of heat, so its fans spin fast under load. More case fans at the front and a cleaner heatsink let them spin slower and quieter.`; C = 'gpu'; fix.push({ slot: 'case', verb: 'Add', title: 'Case fans', now: '', to: '2 quiet 140 mm intake fans at the front', rank: 1 }); }
+      else { A = `Most noise comes from fans spinning fast against dust. Clean ${your(d, 'cool')}, the case fans and the graphics card, and tighten the fan screws so nothing rattles; a fan that grinds or ticks is worn out and should be replaced.`; C = 'cooler'; }
+      break;
+    case 'gpuloud':
+      A = noGpu ? `This PC has no graphics card, so the noise comes from ${your(d, 'cool')} or the case fans: clean them and replace any fan that grinds.` : gpu.tbp >= 300
+        ? `${Your(d, 'gpu')} makes about ${gpu.tbp} W of heat, so its fans have to spin fast. Add front intake fans and clean its heatsink so the card stays cooler and its fans slow down.`
+        : `${Your(d, 'gpu')} is not a hot card (${gpu.tbp} W), so loud fans mean dust or a worn fan. Clean its heatsink, and if one fan grinds or rattles, have that fan replaced.`;
+      if (!noGpu && gpu.tbp >= 300) fix.push({ slot: 'case', verb: 'Add', title: 'Case fans', now: '', to: '2 quiet 140 mm intake fans at the front', rank: 1 });
+      C = noGpu ? 'cooler' : 'gpu'; break;
+    case 'psuloud':
+      if (weak || cheap) { A = `${Your(d, 'psu')} ${weak ? `works at its limit (this PC needs about ${need} W)` : 'has no 80 Plus rating'}, so its fan runs fast and it can buzz. Replace it with a power supply of ${TO.psu(need)}.`; buyPSU(); }
+      else A = `${Your(d, 'psu')} is big enough for this PC, so a buzz or rattle means dust or a worn fan. Unplug the PC and blow the dust out through its grille, but never open it; if the noise stays, replace it.`;
+      C = 'psu'; break;
+    case 'coilwhine':
+      A = `That high-pitched buzz is coil whine from ${your(d, 'gpu')} or ${your(d, 'psu')}; it is harmless and doesn’t damage anything. ${cheap ? `A quality power supply of ${TO.psu(need)} often makes it much quieter.` : 'A higher-quality power supply sometimes makes it quieter, but the sound itself is not a fault.'}`;
+      if (cheap) buyPSU();
+      C = 'gpu'; break;
+    case 'restarts':
+      if (weak || (psu && d.draw > psu.w * .8)) {
+        const why = gpu && !noGpu && gpu.psu > psu.w ? `the ${esc(specOfPart(gpu))} asks for at least a ${gpu.psu} W power supply` : `this PC can draw about ${d.draw} W, close to its ${psu.w} W limit`;
+        A = `${Your(d, 'psu')} is too weak for this PC: ${why}, so it switches off under load. Replace it with a power supply of ${TO.psu(need)}.`; C = 'psu'; buyPSU();
+      } else if (cool && cpu && cool.cap < cpu.tdp) { A = `${Your(d, 'cool')} handles about ${cool.cap} W, less than the ${cpu.tdp} W ${your(d, 'cpu')} makes, so the PC turns off to protect itself from heat. Get a cooler ${TO.cool(cpu.tdp)}.`; C = 'cooler'; buyCooler(); }
+      else { A = `${Your(d, 'psu')} has enough power for this PC${psu ? ` (${psu.w} W for about ${d.draw} W)` : ''}, so look for a loose connection. Push the 24-pin and CPU power cables and the RAM sticks firmly back in; if it still restarts, test with another power supply.`; C = 'psu'; }
+      break;
+    case 'bsod':
+      A = `Blue screens on hardware usually come from RAM, so test ${your(d, 'ram')} ${ram && ram.sticks > 1 ? 'one stick at a time to find the faulty one' : 'in a different slot, or with another stick'}. `
+        + (sto && sto.type === 'hdd' ? `If they keep coming, ${your(d, 'sto')} may be failing — replace it with ${TO.ssd(sto.size)}.` : weak ? `${Your(d, 'psu')} is also too weak for this PC (it needs about ${need} W), which causes crashes too.` : 'If they keep coming with every stick, test the PC with another power supply.');
+      if (sto && sto.type === 'hdd') buySSD(); else if (weak) buyPSU();
+      C = 'ram'; break;
+    case 'freezing':
+      if (ram && ram.size < 16) { A = `${Your(d, 'ram')} is only ${ram.size} GB, which fills up quickly and makes the PC freeze. Upgrade to ${TO.ram(d)}.`; C = 'ram'; fix.push({ slot: 'ram', verb: 'Upgrade', title: 'RAM', now: now(d, 'ram'), to: TO.ram(d), rank: 1 }); }
+      else if (sto && sto.type === 'hdd') { A = `Your PC runs from ${your(d, 'sto')}, and it freezes while the slow disk catches up. Replace it with ${TO.ssd(sto.size)}.`; C = 'ssd'; buySSD(); }
+      else { A = `Freezes on hardware usually mean a RAM stick or the drive: reseat ${your(d, 'ram')} and test one stick at a time, and check that ${your(d, 'sto')} is firmly in its slot.`; C = 'ram'; }
+      break;
+    case 'beeps':
+      if (ram && board && ram.type !== board.ram) { A = `${ram.type} RAM doesn’t fit ${your(d, 'board')}, which takes ${board.ram}, so it beeps because it finds no memory. Use ${board.ram} RAM instead.`; C = 'ram'; fix.push({ slot: 'ram', verb: 'Replace', title: 'RAM', now: now(d, 'ram'), to: `${Math.max(16, ram.size)} GB ${board.ram} in two sticks`, rank: 1 }); }
+      else { A = `Beeps at start usually mean the motherboard can’t find the RAM. Take out ${your(d, 'ram')}, push it firmly back into slots A2 and B2 until it clicks, and try one stick at a time; also check the 8-pin CPU power cable.`; C = 'ram'; }
+      break;
+    case 'bootfail':
+      if (sto && sto.type === 'nvme' && board && !board.m2) { A = `${Your(d, 'sto')} is an M.2 drive, but ${your(d, 'board')} has no M.2 slot, so the PC can’t find it. Use a SATA SSD instead.`; C = 'ssd'; fix.push({ slot: 'sto', verb: 'Replace', title: 'Drive', now: now(d, 'sto'), to: `a SATA SSD, ${gbTxt(Math.max(1000, sto.size))} or bigger`, rank: 1 }); }
+      else if (sto && sto.type === 'hdd') { A = `Your PC starts from ${your(d, 'sto')}, and a hard drive that won’t boot is often failing. Replace it with ${TO.ssd(sto.size)}.`; C = 'ssd'; buySSD(); }
+      else { A = `The PC can’t find ${your(d, 'sto')}: push it firmly into its slot or reconnect its SATA data and power cables, and try another M.2 slot or SATA port. If it still doesn’t show up, the drive has failed and needs replacing.`; C = 'ssd'; }
+      break;
+    case 'hddclick':
+      if (sto && sto.type === 'hdd') { A = `Clicking from ${your(d, 'sto')} means its moving parts are wearing out, so it can fail any day. Copy your files off it now and replace it with ${TO.ssd(sto.size)}, which has no moving parts.`; C = 'ssd'; buySSD(); }
+      else { A = `${Your(d, 'sto')} has no moving parts, so the clicking comes from a fan: look for a cable touching fan blades or a worn fan, and replace that fan.`; C = 'cooler'; }
+      break;
+    case 'storage':
+      A = `${Your(d, 'sto')} is full. Add a second drive next to it: ${TO.ssd(sto ? sto.size : 0)}.`; C = 'ssd';
+      fix.push({ slot: 'sto', verb: 'Add', title: 'Second drive', now: '', to: TO.ssd(sto ? sto.size : 0), rank: 1 }); break;
+    case 'slow':
+      if (sto && sto.type === 'hdd') { A = `Your PC runs from ${your(d, 'sto')}, which reads about ${sto.read} MB/s — an SSD is 10 to 30 times faster. Replace it with ${TO.ssd(sto.size)} and use that as the main drive.`; C = 'ssd'; buySSD(); }
+      else if (ram && ram.size < 16) { A = `${Your(d, 'ram')} is only ${ram.size} GB, so the PC keeps moving data to the drive. Upgrade to ${TO.ram(d)}.`; C = 'ram'; fix.push({ slot: 'ram', verb: 'Upgrade', title: 'RAM', now: now(d, 'ram'), to: TO.ram(d), rank: 1 }); }
+      else if (cpu && cpu.g < 60) { A = `${Your(d, 'cpu')} is the slowest part of this PC. Upgrade to ${TO.cpu(d)}.`; C = 'cpu'; fix.push({ slot: 'cpu', verb: 'Upgrade', title: 'Processor', now: now(d, 'cpu'), to: TO.cpu(d), rank: 1 }); }
+      else { A = `Your parts are quick, so check how they’re fitted: the SSD should be in the M.2 slot nearest the processor and the RAM in slots A2 and B2. If one part runs hot, it slows itself down, so clean the coolers too.`; C = 'ssd'; }
+      break;
+    case 'fps': {
+      const dual = ram && ram.sticks === 1;
+      if (noGpu) { A = `This PC has no graphics card, so games run on the processor’s built-in graphics. Add a graphics card.`; C = 'gpu'; fix.push({ slot: 'gpu', verb: 'Add', title: 'Graphics card', now: 'none', to: 'a card for 1080p high or better', rank: 1 }); }
+      else if (!cpu || d.gpuEff <= cpu.g * 1.15) { A = `${Your(d, 'gpu')} is the part that limits FPS here — it is good for ${TIER(d.game)}. For more FPS, upgrade it to ${TO.gpu(d)}.`; C = 'gpu'; fix.push({ slot: 'gpu', verb: 'Upgrade', title: 'Graphics card', now: now(d, 'gpu'), to: TO.gpu(d), rank: 1 }); }
+      else { A = `${Your(d, 'cpu')} holds back ${your(d, 'gpu')} in games. Upgrade to ${TO.cpu(d)}.`; C = 'cpu'; fix.push({ slot: 'cpu', verb: 'Upgrade', title: 'Processor', now: now(d, 'cpu'), to: TO.cpu(d), rank: 1 }); }
+      if (dual) { A += ' Also add a second RAM stick: one stick runs in single channel and costs 10–20% FPS.'; fix.push({ slot: 'ram', verb: 'Add', title: 'RAM stick', now: now(d, 'ram'), to: `a second ${ram.size} GB ${ram.type} stick, the same as yours`, rank: 0 }); }
+      break;
+    }
+    case 'gamecrash':
+      if (weak) { A = `Games push ${your(d, 'gpu')} to full power, and ${your(d, 'psu')} can’t supply the ${need} W this PC needs, so games crash. Replace it with a power supply of ${TO.psu(need)}.`; C = 'psu'; buyPSU(); }
+      else { A = `Crashes and artifacts in games point to ${your(d, 'gpu')}: check that it sits firmly in its slot with every power cable plugged in, and clean its heatsink so it doesn’t overheat. If the artifacts stay, its memory is failing and the card needs replacing.`; C = 'gpu'; }
+      break;
+    case 'burn':
+      A = `Unplug the PC from the wall right now and don’t switch it on again. Smoke or a burning smell usually comes from the power supply${cheap ? `, and ${your(d, 'psu')} has no 80 Plus rating, which makes that more likely` : ''}; replace it with a quality one of ${TO.psu(Math.max(need, psu ? psu.w : 0))} before you use the PC again.`;
+      C = 'psu'; buyPSU(); break;
+    case 'nointernet':
+      if (board && !board.wifi) { A = `${Your(d, 'board')} has no built-in Wi-Fi, so the PC needs a network cable or an adapter. Plug an Ethernet cable into the motherboard’s network port, or add a PCIe Wi-Fi card.`; fix.push({ slot: 'board', verb: 'Add', title: 'Wi-Fi card', now: '', to: 'a PCIe Wi-Fi card, or an Ethernet cable to the router', rank: 1 }); }
+      else A = `${Your(d, 'board')} has Wi-Fi built in, so check that its two antennas are screwed onto the back of the motherboard, or use an Ethernet cable. If the network port shows no lights with a working cable, the port is faulty and a PCIe network card fixes it.`;
+      C = 'motherboard'; break;
+    case 'usb':
+      A = `Plug the device straight into the USB ports on the back of ${your(d, 'board')}; the front ports go through a cable inside the case that can come loose. If only the front ports fail, reconnect that cable to the motherboard’s USB header; if the back ports fail too, test the device on another PC.`;
+      C = 'motherboard'; break;
+    case 'sound':
+      A = `Plug the speakers or headphones into the green jack on the back of ${your(d, 'board')}; the front jacks go through a cable inside the case that can come loose. If there is still no sound, test them on another device, or add a USB sound card.`;
+      C = 'motherboard'; break;
+    case 'flicker':
+      A = noGpu
+        ? `Push the monitor cable firmly into the video port on ${your(d, 'board')} and into the monitor, and try another cable. If it still flickers on another monitor, the fault is in the processor’s built-in graphics or the motherboard.`
+        : `Plug the monitor into ${your(d, 'gpu')}, not the motherboard, and push the cable in firmly at both ends. Try another cable and port; if it still flickers on another monitor, the graphics card is faulty.`;
+      C = noGpu ? 'motherboard' : 'gpu'; break;
+  }
+  const facts = (REL[id] || []).filter(s => d[s]).map(s => [typeOf(s), specOfPart(d[s])]);
+  return { answer: A, culprit: C, fix, facts };
+}
+
+/* ---------- step 3: pick up to 5 problems ---------- */
+const MAXPICK = 5;
+const PICK = [
+  ['Power and start', [['no-power', 'Won’t turn on'], ['no-display', 'No picture'], ['bootfail', 'Won’t boot or drive not found'], ['beeps', 'Beeps at start'], ['burn', 'Burning smell or smoke']]],
+  ['Crashes', [['restarts', 'Restarts or shuts down'], ['bsod', 'Blue screens'], ['freezing', 'Freezes'], ['gamecrash', 'Games crash or artifacts']]],
+  ['Heat and noise', [['overheat', 'CPU overheats'], ['gpuheat', 'Graphics card overheats'], ['loud', 'Loud fans'], ['gpuloud', 'Loud graphics card'], ['psuloud', 'Buzzing power supply'], ['coilwhine', 'Coil whine'], ['hddclick', 'Clicking hard drive']]],
+  ['Speed and space', [['fps', 'Low FPS in games'], ['slow', 'Slow to load'], ['storage', 'Storage full']]],
+  ['Ports and screen', [['nointernet', 'No network'], ['usb', 'USB ports don’t work'], ['sound', 'No sound'], ['flicker', 'Flickering screen']]]
+];
+const PICK_LABEL = Object.fromEntries(PICK.flatMap(([, items]) => items));
+let chosen = [];
+$('#picker').innerHTML = PICK.map(([group, items]) => `<div class="pgroup"><h4>${group}</h4><div class="opts">${items.map(([id, label]) => `<button type="button" class="opt" data-prob="${id}" aria-pressed="false">${esc(label)}</button>`).join('')}</div></div>`).join('');
+function syncPicker() {
+  const full = chosen.length >= MAXPICK;
+  $$('#picker .opt').forEach(b => { const on = chosen.includes(b.dataset.prob); b.setAttribute('aria-pressed', on); b.setAttribute('aria-disabled', full && !on); });
+  $('#pickCount').textContent = chosen.length;
+  $('#toAnswer').disabled = !chosen.length;
+  $('#pickNote').textContent = !chosen.length ? 'Pick at least one problem.' : full ? 'That’s 5 — the most you can pick.' : `${MAXPICK - chosen.length} more can be picked.`;
+  syncSteps();
+}
+$('#picker').addEventListener('click', e => {
+  const b = e.target.closest('[data-prob]'); if (!b) return;
+  const id = b.dataset.prob, i = chosen.indexOf(id);
+  if (i >= 0) chosen.splice(i, 1); else if (chosen.length < MAXPICK) chosen.push(id);
+  syncPicker();
+});
+
+/* ---------- step 4: what to replace, upgrade or add ---------- */
+const SEVR = { high: 3, medium: 2, low: 1 };
+function renderResult() {
+  const d = derive(B), have = SLOTS.filter(([s]) => B[s]).length, buys = new Map(), checks = [];
+  chosen.forEach(id => {
+    const prob = findP(id), a = analyze(id, d);
+    if (a.fix.length) a.fix.forEach((f, n) => {
+      const k = f.slot + ':' + f.title, cur = buys.get(k);
+      if (cur) { cur.fixes.push(PICK_LABEL[id]); cur.sev = Math.max(cur.sev, SEVR[prob.sev]); if (f.rank > cur.rank) Object.assign(cur, { to: f.to, rank: f.rank }); }
+      else buys.set(k, { ...f, fixes: [PICK_LABEL[id]], why: n ? '' : a.answer, sev: SEVR[prob.sev] });
+    });
+    else checks.push({ label: PICK_LABEL[id], text: a.answer, slot: G2S[a.culprit], sev: SEVR[prob.sev] });
+  });
+  const list = [...buys.values()].sort((a, b) => b.sev - a.sev || b.rank - a.rank);
+  checks.sort((a, b) => b.sev - a.sev);
+  const n = list.length, plural = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  $('#result').innerHTML = `<div class="rsum panel">${have ? `<p class="key"><i class="k-bad"></i>Red: change it <i class="k-ok"></i>Green: it is fine</p>` : '<p>You didn’t add any parts, so the answer is general. Go back to add them.</p>'}</div>`
+    + list.map(f => `<article class="buy panel" data-slot="${f.slot}">
+        <span class="verb ${f.verb.toLowerCase()}">${f.verb}</span><h4>${esc(f.title)}</h4>
+        <div class="swap">${f.now && f.now !== 'none' ? `<span class="now">${esc(f.now)}</span><span aria-hidden="true">→</span>` : ''}<span class="to">${esc(f.to)}</span></div>
+        ${f.why ? `<p class="why">${f.why}</p>` : ''}
+        <div class="fixes">Fixes: ${f.fixes.map(x => `<span>${esc(x)}</span>`).join('')}</div>
+      </article>`).join('')
+    + (checks.length ? `<div class="checks panel"><h4>${n ? 'Also check' : 'Check these'} — no part to buy</h4><ul>${checks.map(c => `<li><b>${esc(c.label)}:</b> ${c.text}</li>`).join('')}</ul></div>` : '')
+    + '';
+  /* every part to change glows red at once, every other part green */
+  V3.verdict = { bad: new Set(list.map(f => f.slot)) };
+  if (list[0]) markPart(list[0].slot); else markPart(checks[0] ? checks[0].slot : null, 'hl');   // nothing to buy: the part to check in gold
+}
+/* fly to one part on the 3D model next to the answer (red: change it, gold: check it) */
+function markPart(s, kind = 'bad') {
+  $$('#result .buy').forEach(b => b.classList.toggle('on', b.dataset.slot === s));
+  if (!s) return spotSlot(null);
+  if (s === 'case') { if (V3.spot) V3.spot('case', spotTitle('case'), 'bad'); if (V3.focus) V3.focus('case'); return; }
+  spotSlot(s, kind); if (V3.focus && B[s]) V3.focus(s);
+}
+
+/* ---------- the presentation: one slide at a time ---------- */
+const SLIDES = $$('.slide');
+let SLIDE = 0, SEEN = 0;
+function syncSteps() {
+  $$('.steps [data-go]').forEach(b => {
+    const n = +b.dataset.go;
+    b.disabled = n > SEEN || (n === 2 && !chosen.length);
+    b.classList.toggle('done', n < SLIDE);
+    if (n === SLIDE) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  });
+}
+/* the 3D model is on the answer slide only: measure it once that slide shows */
+function moveStage(n) {
+  /* the slide is visible now, so the 3D model can be measured; the camera is placed the first time */
+  if (V3.home && !V3.placed) { V3.home(); V3.placed = V3.fh > 0; } else if (V3.relayout) V3.relayout();
+  setTimeout(() => { if (V3.relayout) V3.relayout(); }, reduce() ? 0 : 760);   // measured again once the slide has finished moving in
+}
+function goSlide(n) {
+  if (n === SLIDE || n < 0 || n >= SLIDES.length || (n === 2 && !chosen.length)) return;
+  const from = SLIDES[SLIDE], to = SLIDES[n], fwd = n > SLIDE;
+  to.hidden = false; to.classList.add(fwd ? 'is-in-right' : 'is-in-left'); to.scrollTop = 0;
+  void to.offsetWidth;   // start from the off-screen place, then slide in
+  if (n === 2) moveStage(n); else { spotSlot(null); V3.verdict = null; }
+  to.classList.remove('is-in-right', 'is-in-left'); to.classList.add('is-on');
+  from.classList.remove('is-on'); from.classList.add(fwd ? 'is-out-left' : 'is-out-right');
+  setTimeout(() => { from.hidden = true; from.classList.remove('is-out-left', 'is-out-right'); }, reduce() ? 0 : 720);
+  SLIDE = n; SEEN = Math.max(SEEN, n);
+  $('#top').hidden = n === 0;
+  if (n === 2) renderResult();
+  if (n === 1) setTimeout(() => $('#in1').focus({ preventScroll: true }), reduce() ? 0 : 650);
+  syncSteps();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b && !b.disabled) goSlide(+b.dataset.go); });
+$('#begin').addEventListener('click', () => goSlide(1));
+$('#restart').addEventListener('click', () => {
+  SLOTS.forEach(([s]) => delete B[s]); CASE_SPEC = ''; chosen = []; SEEN = 0;
+  $('#msgs1').innerHTML = ''; say(M1, 'bot', GREET1);
+  renderAll(ORDER); syncPicker(); goSlide(0);
+});
+addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea')) return;
+  if (e.key === 'ArrowRight' && SLIDE < SLIDES.length - 1 && !(SLIDE === 1 && !chosen.length)) goSlide(SLIDE + 1);
+  if (e.key === 'ArrowLeft' && SLIDE > 0) goSlide(SLIDE - 1);
+});
+
+/* the parts you added, as chips under the chat */
+function renderParts() {
+  const have = SLOTS.filter(([s]) => B[s]);
+  $('#parts').innerHTML = (have.length || CASE_SPEC ? '' : '<span class="pc empty">No parts yet. Write them in the box below.</span>')
+    + have.map(([s, label]) => `<button type="button" class="pc" data-spot="${s}" style="--c:${CAT[s][1]}" title="${esc(label)}">${ICON[s]}<span><b>${typeOf(s)}</b> ${esc(specOfPart(byId(s, B[s])))}</span></button>`).join('')
+    + (CASE_SPEC ? `<button type="button" class="pc" data-spot="case" style="--c:#c5c9cd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2" width="12" height="20" rx="2"/><circle cx="12" cy="17" r="2"/></svg><span><b>Case</b> ${esc(CASE_SPEC)}</span></button>` : '')
+    + (have.length || CASE_SPEC ? '<button type="button" class="pc reset" id="resetPc">Clear the PC</button>' : '');
+  $('#buildNote').textContent = have.length ? `${have.length} of ${SLOTS.length} parts added` : 'Add your parts';
+}
+function renderAll(changed) {
+  render3D(changed, []);
+  renderParts();
+  if (V3.relayout) V3.relayout();
+}
+
+/* wiring */
+$('#form1').addEventListener('submit', e => { e.preventDefault(); const i = $('#in1'); if (i.value.trim()) { ask1(i.value.trim()); i.value = ''; } });
+$('#parts').addEventListener('click', e => {
+  if (e.target.closest('#resetPc')) { SLOTS.forEach(([s]) => delete B[s]); CASE_SPEC = ''; renderAll(ORDER); spotSlot(null); say(M1, 'bot', 'I took every part out of the case. Write your parts again.'); return; }
+});
+
+/* start: an empty case, and the part finder says hello */
+const GREET1 = 'Hi! Write each part as its type and what it is, like in the instructions above.';
+say(M1, 'bot', GREET1);
+renderAll(ORDER);
+syncPicker();
+</script>
+</body>
+</html>
