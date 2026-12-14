@@ -16,10 +16,4 @@ MYP Design project, unit Computer Fundamentals.
 
 ## Run it
 
-Open `index.html` in a browser. Everything is in that one file; the 3D model uses
-[Three.js](https://threejs.org) r128 from a CDN, so the first load needs an internet connection.
-
-## Built with
-
-HTML, CSS, JavaScript and Three.js. An AI assistant (Claude) helped write and fix the code;
-this is recorded in the AI Use Record of the project portfolio.
+Open `index.html` in a browser. Everything is in that one file.
